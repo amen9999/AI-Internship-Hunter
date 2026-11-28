@@ -1,0 +1,8 @@
+python-dotenv
+pydantic
+streamlit
+python-docx
+pypdf
+sqlalchemy
+google-genai
+playwright
