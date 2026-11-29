@@ -1,8 +1,6 @@
 TARGET_ROLES = [
     "Cloud Engineer",
-    "Cloud Infrastructure Engineer",
     "DevOps Engineer",
-    "DevSecOps Engineer",
 ]
 
 TARGET_COUNTRIES = [
@@ -19,12 +17,28 @@ TARGET_COUNTRIES = [
     "United States",
 ]
 
-SEARCH_TERMS = [
-    "internship",
+INTERNSHIP_KEYWORDS = [
     "intern",
-    "graduate internship",
-    "final year internship",
-    "PFE",
+    "internship",
+    "graduate",
+    "junior",
+    "trainee",
     "stage",
     "stage fin d'études",
+    "pfe",
+    "alternance",
 ]
+
+COUNTRY_CODES = {
+    "Tunisia": "tn",
+    "France": "fr",
+    "Belgium": "be",
+    "Luxembourg": "lu",
+    "Netherlands": "nl",
+    "Ireland": "ie",
+    "Spain": "es",
+    "Italy": "it",
+    "United Kingdom": "gb",
+    "Canada": "ca",
+    "United States": "us",
+}
