@@ -17,16 +17,31 @@ TARGET_COUNTRIES = [
     "United States",
 ]
 
-INTERNSHIP_KEYWORDS = [
+POSITIVE_KEYWORDS = [
     "intern",
     "internship",
     "graduate",
-    "junior",
+    "graduate program",
     "trainee",
+    "student",
+    "junior",
+    "pfe",
     "stage",
     "stage fin d'études",
-    "pfe",
     "alternance",
+    "entry level",
+]
+
+NEGATIVE_KEYWORDS = [
+    "senior",
+    "lead",
+    "principal",
+    "confirmed",
+    "confirmé",
+    "manager",
+    "director",
+    "architect",
+    "expert",
 ]
 
 COUNTRY_CODES = {
