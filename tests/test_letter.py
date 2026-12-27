@@ -2,7 +2,7 @@ import pytest
 
 from internship_hunter import gemini
 from internship_hunter.errors import HunterError
-from internship_hunter.facts import Fact, choose_facts
+from internship_hunter.facts import Availability, Fact, choose_facts, find_availability
 from internship_hunter.letter import (
     FactSentence,
     LetterAnswer,
@@ -24,7 +24,7 @@ OFFER = Offer(
 FACTS = [
     Fact(text=KUBERNETES, context="GitOps platform"),
     Fact(text="Docker images", context="Internship at Example Web, 2 months"),
-    Fact(text="Available from February 2027", is_availability=True),
+    Fact(text="Engineering studies in Cybersécurité, Université de Tunis, since juin 2024"),
 ]
 
 
@@ -51,6 +51,7 @@ def test_keeps_sentences_with_a_proof(text, proof):
         "I have three apps on Kubernetes.",
         "I use Kubernetes in production.",
         "I deployed an app with ansible.",
+        "I have a background in Kubernetes.",
         "I speak perfect english.",
         "Je suis à l'aise en anglais.",
         "I deployed an app and cut costs in half.",
@@ -92,23 +93,24 @@ def fake_gemini(monkeypatch, first, second=None, unproven=None, same_language=Fa
     return sent
 
 
+FEBRUARY = Availability(month=2, year=2027, line="Available from February 2027")
 GOOD = {
     0: "I deployed an app on Kubernetes.",
     1: "I built Docker images during an internship.",
-    2: "I am available from February 2027.",
+    2: "I study Cybersecurity at the University of Tunis, since June 2024.",
 }
 
 
 def test_a_whole_letter(monkeypatch):
     sent = fake_gemini(monkeypatch, GOOD)
-    letter = write_letter(FACTS, OFFER, ["Docker", "GitLab", "Linux"])
+    letter = write_letter(FACTS, OFFER, ["Docker", "GitLab", "Linux"], FEBRUARY)
     assert letter.text.split("\n\n") == [
         "Dear hiring team,",
         "I am writing to apply for the “DevOps Intern” position at Example Cloud.",
-        f"{GOOD[0]} {GOOD[1]}",
+        f"{GOOD[0]} {GOOD[1]} {GOOD[2]}",
         "My CV also includes these skills from your offer: GitLab and Linux.",
         "In this offer, I am especially interested in this task: "
-        f"“build pipelines with GitLab and Rust”. {GOOD[2]}",
+        "“build pipelines with GitLab and Rust”. I am available from February 2027.",
         "I would be glad to discuss my application with you. Thank you for your time.",
         "Kind regards,",
     ]
@@ -126,6 +128,16 @@ def test_a_refused_sentence_is_written_again(monkeypatch):
     assert "Not proven: for a bank." in retry
     assert "Not in the proof: 50." in retry
     assert GOOD[2] not in retry
+
+
+def test_a_sentence_in_the_wrong_language_is_refused(monkeypatch):
+    french = {**GOOD, 1: "J'ai créé des images Docker pendant un stage."}
+    sent = fake_gemini(monkeypatch, french, GOOD)
+    letter = write_letter(FACTS, OFFER, [])
+    assert GOOD[1] in letter.text
+    retry = next(prompt for kind, prompt in sent if kind is Rewritten)
+    assert "not in the language" in retry
+    assert "in this language: en" in retry
 
 
 def test_the_cv_line_replaces_a_sentence_refused_twice(monkeypatch):
@@ -186,7 +198,24 @@ Linux"""
         ("Platform", "Kubernetes and Docker"),
         ("Platform", "Docker and Linux"),
         ("Web intern", "Linux"),
-        ("Game", "Java"),
-        ("", "Looking for an internship, available from February 2027"),
     ]
-    assert facts[-1].is_availability
+    availability = find_availability(outline, cv)
+    assert (availability.month, availability.year) == (2, 2027)
+
+
+@pytest.mark.parametrize(
+    ("line", "result"),
+    [
+        ("Étudiant en cloud. Stage de 6 mois à partir de février 2027.", (2, 2027)),
+        ("Disponible de mars à août 2027", (3, 2027)),
+        ("Disponibilité : 02/2027", (2, 2027)),
+        ("Available in 2027", (None, 2027)),
+        ("Disponible jusqu'en août 2027", None),
+        ("Projet marketing, 2025", None),
+    ],
+)
+def test_reads_the_availability(line, result):
+    section = SectionAnswer(title_line=1, kind="skills", entries=[])
+    outline = build_outline(OutlineAnswer(sections=[section]), 2)
+    found = find_availability(outline, f"{line}\nSKILLS")
+    assert (found and (found.month, found.year)) == result

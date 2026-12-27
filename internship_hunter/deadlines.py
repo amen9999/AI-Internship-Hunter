@@ -70,3 +70,28 @@ def _found(quote: str, description: str) -> str:
 def _names_month(month: int, quote: str) -> bool:
     words = re.findall(r"[^\W\d_]+", quote)
     return any(word.startswith(MONTHS[month - 1]) for word in words)
+
+
+# Whole words, because "mar" also starts "marketing"
+MONTH_WORDS = [
+    "january janvier enero gennaio januari januar",
+    "february fevrier febrero febbraio februari februar",
+    "march mars marzo maart marz",
+    "april avril abril aprile",
+    "may mai mayo maggio mei",
+    "june juin junio giugno juni",
+    "july juillet julio luglio juli",
+    "august aout agosto augustus",
+    "september septembre septiembre settembre",
+    "october octobre octubre ottobre oktober",
+    "november novembre noviembre",
+    "december decembre diciembre dicembre dezember",
+]
+
+
+def month_number(word: str) -> int | None:
+    """The number of a month written in full, without accents."""
+    for number, words in enumerate(MONTH_WORDS, start=1):
+        if word in words.split():
+            return number
+    return None

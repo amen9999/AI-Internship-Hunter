@@ -77,10 +77,10 @@ def required_setting(name: str) -> str:
     return value
 
 
-def letter_model() -> str:
-    """The letter needs a careful model, even if a smaller one reads the offers."""
-    return optional_setting("GEMINI_LETTER_MODEL") or DEFAULT_MODEL
-
-
 def model_name() -> str:
     return optional_setting("GEMINI_MODEL") or DEFAULT_MODEL
+
+
+def letter_model() -> str:
+    """The letter can use another model than the offers."""
+    return optional_setting("GEMINI_LETTER_MODEL") or model_name()

@@ -4,20 +4,18 @@ import re
 
 from pydantic import BaseModel
 
-from internship_hunter.deadlines import MONTHS
+from internship_hunter.deadlines import month_number
 from internship_hunter.matching import has_skill
 from internship_hunter.outline import Lines, Outline
 from internship_hunter.tailored_cv import join_lines
 from internship_hunter.text import fold
 
+MIN_FACTS = 2
 MAX_FACTS = 4
 MAX_FACTS_PER_ENTRY = 2
 
-_MONTH_NAMES = "|".join(name for names in MONTHS for name in names)
-AVAILABILITY = re.compile(
-    r"\b(?:disponib\w*|availab\w*|a partir d\w*|starting|des)\b[^\n]*?"
-    rf"(?:\b(?:{_MONTH_NAMES})[a-z]*\.? 20\d{{2}}|\b\d{{1,2}}/20\d{{2}}|\b20\d{{2}}\b)"
-)
+START = re.compile(r"\b(?:disponib\w*|availab\w*|a partir d\w*|starting|des)\b")
+END = re.compile(r"\b(?:jusqu\w*|until)\b")
 # A line that was hidden by the privacy step
 HIDDEN = re.compile(r"\[[A-Z ]+\]")
 
@@ -26,16 +24,26 @@ class Fact(BaseModel):
     text: str
     # The title of the job or project
     context: str = ""
-    is_availability: bool = False
 
     def proof(self) -> str:
         return "\n".join(filter(None, (self.context, self.text)))
 
 
+class Availability(BaseModel):
+    """When the student is available, and the line of the CV that says it."""
+
+    month: int | None
+    year: int
+    line: str
+
+
 def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> list[Fact]:
     lines = anonymized_cv.split("\n")
-    found = []
+    found, studies = [], []
     for section in outline.sections:
+        if section.kind == "education" and section.entries and not studies:
+            text = join_lines(section.entries[0].title, lines)
+            studies = [Fact(text=text)] if not HIDDEN.search(text) else []
         if section.kind not in ("experience", "projects"):
             continue
         for number, entry in enumerate(section.entries):
@@ -44,11 +52,15 @@ def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> lis
                 text = join_lines(point, lines) if point else title
                 shared = sum(has_skill(skill, text) for skill in skills)
                 fact = Fact(text=text, context=title if point else "")
-                found.append((shared, (section.title.first, number), fact))
-    found.sort(key=lambda item: -item[0])
+                found.append((shared, section.kind, (section.title.first, number), fact))
+    # A job comes before a school project that fits as well
+    found.sort(key=lambda item: (-item[0], item[1] != "experience"))
 
     chosen, counts = [], {}
-    for _, entry, fact in found:
+    for shared, _, entry, fact in found:
+        # A line without any skill of the offer is only used when there is nothing better
+        if not shared and len(chosen) >= MIN_FACTS:
+            break
         if HIDDEN.search(fact.proof()) or counts.get(entry, 0) == MAX_FACTS_PER_ENTRY:
             continue
         counts[entry] = counts.get(entry, 0) + 1
@@ -56,11 +68,11 @@ def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> lis
     # The facts of one job or project stay together, the best one first
     order = list(dict.fromkeys(entry for entry, _ in chosen[:MAX_FACTS]))
     chosen = sorted(chosen[:MAX_FACTS], key=lambda item: order.index(item[0]))
-    return [fact for _, fact in chosen] + _availability(outline, lines)
+    return studies + [fact for _, fact in chosen] if chosen else []
 
 
-def _availability(outline: Outline, lines: list[str]) -> list[Fact]:
-    """The line that says when the student is available, if the CV has one."""
+def find_availability(outline: Outline, anonymized_cv: str) -> Availability | None:
+    lines = anonymized_cv.split("\n")
     groups = []
     if outline.header:
         last = outline.header.last
@@ -71,7 +83,27 @@ def _availability(outline: Outline, lines: list[str]) -> list[Fact]:
             for entry in section.entries:
                 groups += [entry.title, *entry.points]
     for group in groups:
-        text = join_lines(group, lines)
-        if AVAILABILITY.search(fold(text)) and not HIDDEN.search(text):
-            return [Fact(text=text, is_availability=True)]
-    return []
+        for sentence in re.split(r"(?<=[.!?;])\s+", join_lines(group, lines)):
+            found = _read_availability(sentence)
+            if found:
+                return found
+    return None
+
+
+def _read_availability(sentence: str) -> Availability | None:
+    text = fold(sentence)
+    start = START.search(text)
+    if not start or END.search(text) or HIDDEN.search(sentence):
+        return None
+    after = text[start.end() :]
+    year = re.search(r"\b20\d{2}\b", after)
+    if not year:
+        return None
+    before_year = after[: year.start()]
+    number = re.search(r"\b(0?[1-9]|1[0-2])/$", before_year)
+    month = int(number[1]) if number else None
+    for word in re.findall(r"[a-z]+", before_year):
+        found = month_number(word)
+        if found and not month:
+            month = found
+    return Availability(month=month, year=int(year.group()), line=sentence.strip())
