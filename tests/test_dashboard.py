@@ -64,8 +64,8 @@ def test_prepares_a_cv_and_a_letter(project, prompts):
     button(app, "Write a letter").click().run()
     assert not app.exception
     assert not app.error
-    assert "I am a student." in app.text_area[0].value
-    assert any("NASA" in block.value for block in app.markdown)
+    assert "I use Docker." in app.text_area[0].value
+    assert any("Your CV: Docker" in block.value for block in app.markdown)
     for prompt in prompts:
         assert "karoui" not in prompt.lower()
 

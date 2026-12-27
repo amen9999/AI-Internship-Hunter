@@ -1,137 +1,192 @@
 import pytest
 
 from internship_hunter import gemini
+from internship_hunter.errors import HunterError
+from internship_hunter.facts import Fact, choose_facts
 from internship_hunter.letter import (
+    FactSentence,
     LetterAnswer,
-    Sentence,
+    Rewritten,
     Verdict,
     Verdicts,
-    _entry_texts,
-    check_letter,
     problem,
+    write_letter,
 )
 from internship_hunter.offers import Offer
 from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer, build_outline
 
-CV = """[NAME]
-Engineering student, 4th year
-Deployed an app on Kubernetes with Helm and ArgoCD
-Languages: French, English (B2)
-Internship at Example Web, 2 months: Docker images"""
-OFFER = Offer(
-    title="DevOps Intern AWS",
-    company="Example Cloud",
-    description="You will build pipelines with GitLab and Rust.\nOur team runs 40 services.",
-)
-OUTLINE = build_outline(
-    OutlineAnswer(
-        sections=[
-            SectionAnswer(
-                title_line=1,
-                kind="projects",
-                entries=[
-                    EntryAnswer(first_line=2, points=[]),
-                    EntryAnswer(first_line=4, points=[]),
-                ],
-            )
-        ]
-    ),
-    5,
-)
 KUBERNETES = "Deployed an app on Kubernetes with Helm and ArgoCD"
-
-
-def check(kind, text, *quotes):
-    sentence = Sentence(text=text, kind=kind, quotes=[quote for quote in quotes if quote])
-    return problem(sentence, CV, _entry_texts(CV, OUTLINE), OFFER)
+OFFER = Offer(
+    title="DevOps Intern - Jobs.example",
+    company="Example Cloud",
+    description="DevOps Intern\nYou will build pipelines with GitLab and Rust.",
+)
+FACTS = [
+    Fact(text=KUBERNETES, context="GitOps platform"),
+    Fact(text="Docker images", context="Internship at Example Web, 2 months"),
+    Fact(text="Available from February 2027", is_availability=True),
+]
 
 
 @pytest.mark.parametrize(
-    ("kind", "text", "quote"),
+    ("text", "proof"),
     [
-        ("cv", "I deployed an app on Kubernetes with Helm.", KUBERNETES),
-        ("cv", "J'ai déployé une application sur Kubernetes.", KUBERNETES),
-        ("cv", "During a 2 months internship, I built Docker images.", CV.split("\n")[4]),
-        ("offer", "Your team runs 40 services.", "Our team runs 40 services"),
-        ("cv", "I deployed an app on Kubernetes, useful at Example Cloud.", KUBERNETES),
-        ("wish", "I apply for the DevOps Intern AWS position.", ""),
-        ("wish", "Dear Example Cloud team,", ""),
-        ("wish", "I would be glad to join you for this internship.", ""),
-        ("wish", "Merci pour votre attention.", ""),
+        ("I deployed an app on Kubernetes with Helm.", KUBERNETES),
+        ("J'ai déployé une application sur Kubernetes.", KUBERNETES),
+        ("During a 2 months internship at Example Web, I built Docker images.", FACTS[1].proof()),
     ],
 )
-def test_keeps_sentences_with_a_proof(kind, text, quote):
-    assert check(kind, text, quote) is None
+def test_keeps_sentences_with_a_proof(text, proof):
+    assert problem(text, proof) is None
 
 
 @pytest.mark.parametrize(
-    ("kind", "text", "quote"),
+    "text",
     [
         # Two inventions that the first version of this app accepted
-        ("cv", "Fluent in German and holder of a master's degree from MIT.", KUBERNETES),
-        ("cv", "I worked for NASA with Datadog, Rust and Cassandra.", KUBERNETES),
-        ("cv", "I deployed an app on Kubernetes.", "Deployed ten apps on Kubernetes"),
-        ("cv", "I deployed 12 apps on Kubernetes.", KUBERNETES),
-        ("cv", "I led the deployment of an app on Kubernetes.", KUBERNETES),
-        ("cv", "I have three apps on Kubernetes.", KUBERNETES),
-        ("cv", "I speak fluent English.", "Languages: French, English (B2)"),
-        ("cv", "I use Kubernetes in production.", KUBERNETES),
-        ("cv", "I like computers.", ""),
-        ("cv", "I deployed an app with ansible.", KUBERNETES),
-        ("cv", "I speak perfect english.", KUBERNETES),
-        ("cv", "I deployed an app and cut costs in half.", KUBERNETES),
-        ("wish", "Je suis à l'aise en anglais.", ""),
-        ("offer", "I know GitLab and Rust.", "build pipelines with GitLab and Rust"),
-        ("offer", "Your team runs 50 services.", "Our team runs 40 services"),
-        ("cv", "I deployed an app on AWS.", KUBERNETES),
-        ("wish", "I know AWS and DevOps very well.", ""),
-        ("wish", "I know Rust very well.", ""),
-        ("wish", "I am an expert.", ""),
-        ("wish", "My name is [NAME].", ""),
+        "Fluent in German and holder of a master's degree from MIT.",
+        "I worked for NASA with Datadog, Rust and Cassandra.",
+        "I deployed 12 apps on Kubernetes.",
+        "I led the deployment of an app on Kubernetes.",
+        "I have three apps on Kubernetes.",
+        "I use Kubernetes in production.",
+        "I deployed an app with ansible.",
+        "I speak perfect english.",
+        "Je suis à l'aise en anglais.",
+        "I deployed an app and cut costs in half.",
+        "My name is [NAME].",
     ],
 )
-def test_refuses_sentences_without_a_proof(kind, text, quote):
-    assert check(kind, text, quote)
+def test_refuses_sentences_without_a_proof(text):
+    assert problem(text, KUBERNETES)
 
 
-def test_two_proofs_must_come_from_the_same_entry():
-    title, point = "Internship at Example Web", "2 months: Docker images"
-    text = "I built Docker images during my internship at Example Web."
-    assert check("cv", text, title, point) is None
-    assert check("cv", text, title, KUBERNETES)
+def fake_gemini(monkeypatch, first, second=None, unproven=None, same_language=False):
+    """`first` and `second` are the sentences of both tries, by fact."""
+    sent = []
 
+    def sentences(texts):
+        return [FactSentence(fact=fact, text=text) for fact, text in texts.items()]
 
-def test_the_second_check_refuses_what_the_rules_miss(monkeypatch):
-    good = Sentence(text="I deployed an app with Helm.", kind="cv", quotes=[KUBERNETES])
-    rule = Sentence(text="I know Rust.", kind="cv", quotes=[KUBERNETES])
-    bank = Sentence(text="I deployed an app for a bank.", kind="cv", quotes=[KUBERNETES])
-    forgotten = Sentence(text="Thank you.", kind="wish")
-    prompts = []
-
-    def ask(prompt, kind):
-        prompts.append(prompt)
+    def ask(prompt, kind, model=None):
+        sent.append((kind, prompt))
+        if kind is LetterAnswer:
+            return LetterAnswer(
+                language="en",
+                same_language_as_cv=same_language,
+                job_title="DevOps Intern",
+                main_task="build pipelines with GitLab and Rust.",
+                sentences=sentences(first),
+            )
+        if kind is Rewritten:
+            return Rewritten(sentences=sentences(second or {}))
+        bad = unproven or {}
         return Verdicts(
             verdicts=[
-                Verdict(number=0, unproven_parts=[]),
-                Verdict(number=1, unproven_parts=[]),
-                Verdict(number=2, unproven_parts=["for a bank"]),
+                Verdict(number=n, unproven_parts=[bad[n]] if bad.get(n, "?") in prompt else [])
+                for n in range(3)
             ]
         )
 
     monkeypatch.setattr(gemini, "ask", ask)
-    answer = LetterAnswer(
-        language="en", job_title="Senior Boss", paragraphs=[[good, rule], [bank, forgotten]]
-    )
-    letter = check_letter(answer, CV, OUTLINE, OFFER)
-    assert "Rust" not in prompts[0]
-    assert letter.text().split("\n\n") == [
+    return sent
+
+
+GOOD = {
+    0: "I deployed an app on Kubernetes.",
+    1: "I built Docker images during an internship.",
+    2: "I am available from February 2027.",
+}
+
+
+def test_a_whole_letter(monkeypatch):
+    sent = fake_gemini(monkeypatch, GOOD)
+    letter = write_letter(FACTS, OFFER, ["Docker", "GitLab", "Linux"])
+    assert letter.text.split("\n\n") == [
         "Dear hiring team,",
-        "I am writing to apply for the “DevOps Intern AWS” position at Example Cloud.",
-        "I deployed an app with Helm.",
+        "I am writing to apply for the “DevOps Intern” position at Example Cloud.",
+        f"{GOOD[0]} {GOOD[1]}",
+        "My CV also includes these skills from your offer: GitLab and Linux.",
+        "In this offer, I am especially interested in this task: "
+        f"“build pipelines with GitLab and Rust”. {GOOD[2]}",
+        "I would be glad to discuss my application with you. Thank you for your time.",
         "Kind regards,",
     ]
-    assert [sentence.reason for sentence in letter.left_out] == [
-        "Not in the proof: Rust.",
-        "Not proven: for a bank.",
-        "Not proven: it was not checked.",
+    assert letter.left_out == []
+    assert [kind for kind, _ in sent] == [LetterAnswer, Verdicts]
+
+
+def test_a_refused_sentence_is_written_again(monkeypatch):
+    first = {**GOOD, 0: "I deployed an app for a bank.", 1: "I built 50 Docker images."}
+    sent = fake_gemini(monkeypatch, first, GOOD, unproven={0: "for a bank"})
+    letter = write_letter(FACTS, OFFER, [])
+    assert GOOD[0] in letter.text and GOOD[1] in letter.text
+    assert letter.left_out == []
+    retry = next(prompt for kind, prompt in sent if kind is Rewritten)
+    assert "Not proven: for a bank." in retry
+    assert "Not in the proof: 50." in retry
+    assert GOOD[2] not in retry
+
+
+def test_the_cv_line_replaces_a_sentence_refused_twice(monkeypatch):
+    bad = {**GOOD, 0: "I master Rust."}
+    fake_gemini(monkeypatch, bad, bad, same_language=True)
+    letter = write_letter(FACTS, OFFER, [])
+    assert f"GitOps platform: {KUBERNETES}." in letter.text
+    assert [(s.text, s.proof) for s in letter.left_out] == [("I master Rust.", FACTS[0].proof())]
+
+
+def test_no_letter_without_enough_facts(monkeypatch):
+    fake_gemini(monkeypatch, {0: GOOD[0]}, {})
+    with pytest.raises(HunterError, match="enough sentences"):
+        write_letter(FACTS, OFFER, [])
+
+
+def test_chooses_the_lines_that_fit_the_offer():
+    cv = """[NAME]
+Looking for an internship, available from February 2027
+[CONTACT LINE]
+PROJECTS
+Game
+Java
+Platform
+Docker
+Kubernetes and Docker
+Docker and Linux
+EXPERIENCE
+Shop assistant
+Web intern
+Linux"""
+    entry, section = EntryAnswer, SectionAnswer
+    outline = build_outline(
+        OutlineAnswer(
+            sections=[
+                section(
+                    title_line=3,
+                    kind="projects",
+                    entries=[
+                        entry(first_line=4, points=[5]),
+                        entry(first_line=6, points=[7, 8, 9]),
+                    ],
+                ),
+                section(
+                    title_line=10,
+                    kind="experience",
+                    entries=[
+                        entry(first_line=11, points=[]),
+                        entry(first_line=12, points=[13]),
+                    ],
+                ),
+            ]
+        ),
+        14,
+    )
+    facts = choose_facts(outline, cv, ["Docker", "Kubernetes", "Linux"])
+    assert [(fact.context, fact.text) for fact in facts] == [
+        ("Platform", "Kubernetes and Docker"),
+        ("Platform", "Docker and Linux"),
+        ("Web intern", "Linux"),
+        ("Game", "Java"),
+        ("", "Looking for an internship, available from February 2027"),
     ]
+    assert facts[-1].is_availability

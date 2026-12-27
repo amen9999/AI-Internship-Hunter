@@ -192,15 +192,15 @@ def show_letter_draft(saved: SavedOffer) -> None:
     if text != draft.text:
         documents.save_draft(saved, draft.model_copy(update={"text": text}))
     if draft.letter.left_out:
-        with st.expander(f"{len(draft.letter.left_out)} sentences left out", expanded=True):
+        with st.expander(f"{len(draft.letter.left_out)} sentences were not proven", expanded=True):
             for sentence in draft.letter.left_out:
-                st.markdown(f"{plain(sentence.text)}  \n*{plain(sentence.reason)}*")
+                st.markdown(
+                    f"{plain(sentence.text)}  \n*{plain(sentence.reason)}*  \n"
+                    f"Your CV: {plain(sentence.proof)}"
+                )
     with st.expander("Where each fact comes from"):
-        for sentence in (s for p in draft.letter.paragraphs for s in p if s.quotes):
-            source = "Your CV" if sentence.kind == "cv" else "The offer"
-            st.markdown(
-                f"{plain(sentence.text)}  \n*{source}: {plain(' / '.join(sentence.quotes))}*"
-            )
+        for sentence in draft.letter.sentences:
+            st.markdown(f"{plain(sentence.text)}  \n*Your CV: {plain(sentence.proof)}*")
     if st.checkbox("I read every line, and everything is true.", key=f"read-{saved.id}"):
         word = documents.letter_to_word(text, draft.letter.job_title)
         st.download_button("Download the letter", word, f"letter-{saved.id}.docx")

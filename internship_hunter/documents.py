@@ -18,6 +18,7 @@ from internship_hunter import config
 from internship_hunter.cv_reader import find_cv, read_cv
 from internship_hunter.deadlines import MONTHS
 from internship_hunter.errors import HunterError
+from internship_hunter.facts import choose_facts
 from internship_hunter.letter import Letter, write_letter
 from internship_hunter.matching import matched_skills, skill_places
 from internship_hunter.outline import Outline, read_outline
@@ -146,8 +147,12 @@ def saved_draft(saved: SavedOffer) -> Draft | None:
 
 def draft_letter(saved: SavedOffer) -> Draft:
     _, anonymized = _read_original()
-    letter = write_letter(anonymized, _outline(anonymized), saved.offer, _shared_skills(saved))
-    draft = Draft(cv_id=cv_id(anonymized), letter=letter, text=letter.text())
+    skills = _shared_skills(saved)
+    facts = choose_facts(_outline(anonymized), anonymized, skills)
+    if not facts:
+        raise HunterError("No job or project was found in your CV.")
+    letter = write_letter(facts, saved.offer, skills)
+    draft = Draft(cv_id=cv_id(anonymized), letter=letter, text=letter.text)
     save_draft(saved, draft)
     return draft
 

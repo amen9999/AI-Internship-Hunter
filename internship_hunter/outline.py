@@ -4,6 +4,7 @@ Gemini only gives line numbers. The documents are made from the lines themselves
 so it has no way to add or change a word.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel
@@ -52,6 +53,9 @@ class Outline(BaseModel):
     sections: list[Section]
 
 
+# A label with a colon, or a bullet point
+NEW_LINE = re.compile(r"\s*(?:[•●▪◦‣∙\uf0b7]|[-–*] |[^\s:.,][^:.,]{1,38}:(?!//))")
+
 PROMPT = """
 Here is a CV, one numbered line at a time. Describe its structure with line numbers only.
 
@@ -70,7 +74,8 @@ CV:
 def read_outline(anonymized_cv: str) -> Outline:
     lines = anonymized_cv.split("\n")
     numbered = "\n".join(f"{number}: {line}" for number, line in enumerate(lines))
-    return build_outline(gemini.ask(PROMPT + numbered, OutlineAnswer), len(lines))
+    outline = build_outline(gemini.ask(PROMPT + numbered, OutlineAnswer), len(lines))
+    return separate_labels(outline, lines)
 
 
 def build_outline(answer: OutlineAnswer, line_count: int) -> Outline:
@@ -104,3 +109,25 @@ def build_outline(answer: OutlineAnswer, line_count: int) -> Outline:
             for section in answer.sections
         ],
     )
+
+
+def separate_labels(outline: Outline, lines: list[str]) -> Outline:
+    """Keep each line such as "Tools: Docker, Helm" apart, however Gemini grouped them."""
+
+    def separate(section: Section) -> Section:
+        if section.kind not in ("skills", "other") or not section.entries:
+            return section
+        first, last = section.entries[0].title.first, section.entries[-1]
+        last = [last.title, *last.points][-1].last
+        starts = [n for n in range(first, last + 1) if NEW_LINE.match(lines[n])]
+        if len(starts) < 2:
+            return section
+        starts = sorted({first, *starts})
+        ends = [*(start - 1 for start in starts[1:]), last]
+        entries = [
+            Entry(title=Lines(first=start, last=end), points=[])
+            for start, end in zip(starts, ends, strict=True)
+        ]
+        return section.model_copy(update={"entries": entries})
+
+    return outline.model_copy(update={"sections": [separate(s) for s in outline.sections]})

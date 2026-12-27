@@ -6,7 +6,13 @@ from docx import Document
 
 from internship_hunter import config, documents, gemini
 from internship_hunter.errors import HunterError
-from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer, build_outline
+from internship_hunter.outline import (
+    EntryAnswer,
+    OutlineAnswer,
+    SectionAnswer,
+    build_outline,
+    separate_labels,
+)
 from internship_hunter.privacy import anonymize
 from internship_hunter.tailored_cv import reorder
 
@@ -145,3 +151,13 @@ def test_gemini_reads_the_structure_only_once(monkeypatch, tmp_path):
     text = "\n".join(LINES)
     assert documents._outline(text) == documents._outline(text)
     assert len(calls) == 1
+
+
+def test_each_skill_line_stays_apart():
+    lines = ["SKILLS", "Tools: Docker,", "Helm", "Languages: Python", "• Linux"]
+    section = SectionAnswer(
+        title_line=0, kind="skills", entries=[EntryAnswer(first_line=1, points=[])]
+    )
+    outline = separate_labels(build_outline(OutlineAnswer(sections=[section]), 5), lines)
+    titles = [(e.title.first, e.title.last) for e in outline.sections[0].entries]
+    assert titles == [(1, 2), (3, 3), (4, 4)]

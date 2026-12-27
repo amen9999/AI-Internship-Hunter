@@ -12,7 +12,7 @@ from internship_hunter.errors import HunterError
 Answer = TypeVar("Answer", bound=BaseModel)
 
 
-def ask(prompt: str, answer_type: type[Answer]) -> Answer:
+def ask(prompt: str, answer_type: type[Answer], model: str | None = None) -> Answer:
     api_key = required_setting("GEMINI_API_KEY")
     options = types.HttpOptions(
         timeout=180_000,
@@ -22,7 +22,7 @@ def ask(prompt: str, answer_type: type[Answer]) -> Answer:
     try:
         with genai.Client(api_key=api_key, http_options=options) as client:
             response = client.models.generate_content(
-                model=model_name(),
+                model=model or model_name(),
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json", response_schema=answer_type

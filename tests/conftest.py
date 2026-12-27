@@ -6,10 +6,10 @@ import pytest
 from docx import Document
 
 from internship_hunter import config, gemini, pipeline, sources
-from internship_hunter.letter import LetterAnswer, Sentence, Verdict, Verdicts
+from internship_hunter.letter import FactSentence, LetterAnswer, Verdict, Verdicts
 from internship_hunter.matching import Answer, Answers
 from internship_hunter.offers import Offer
-from internship_hunter.outline import OutlineAnswer, SectionAnswer
+from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer
 from internship_hunter.page import Page
 from internship_hunter.profile import CandidateProfile, Skill
 
@@ -50,17 +50,23 @@ def prompts(monkeypatch):
     """What was sent to Gemini. Offers get 90, 80, 70... in the order of the prompt."""
     sent = []
 
-    def ask(prompt, answer_type):
+    def ask(prompt, answer_type, model=None):
         sent.append(prompt)
         if answer_type is CandidateProfile:
             skill = Skill(name="Docker", category="tool", evidence="table")
             return CandidateProfile(technical_skills=[skill])
         if answer_type is OutlineAnswer:
-            return OutlineAnswer(sections=[SectionAnswer(title_line=2, kind="skills", entries=[])])
+            entries = [EntryAnswer(first_line=2, points=[])]
+            section = SectionAnswer(title_line=1, kind="projects", entries=entries)
+            return OutlineAnswer(sections=[section])
         if answer_type is LetterAnswer:
-            good = Sentence(text="I am a student.", kind="cv", quotes=["[NAME] - Student"])
-            bad = Sentence(text="I worked at NASA.", kind="cv", quotes=["[NAME] - Student"])
-            return LetterAnswer(language="en", job_title="Intern", paragraphs=[[good, bad]])
+            return LetterAnswer(
+                language="en",
+                same_language_as_cv=True,
+                job_title="Intern",
+                main_task="",
+                sentences=[FactSentence(fact=0, text="I use Docker.")],
+            )
         if answer_type is Verdicts:
             return Verdicts(verdicts=[Verdict(number=0, unproven_parts=[])])
         pages = json.loads(prompt.split("PAGES:\n")[1])
