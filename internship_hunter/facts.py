@@ -5,6 +5,7 @@ import re
 from pydantic import BaseModel
 
 from internship_hunter.deadlines import month_number
+from internship_hunter.filtering import INTERNSHIP
 from internship_hunter.matching import has_skill
 from internship_hunter.outline import Lines, Outline
 from internship_hunter.tailored_cv import join_lines
@@ -27,6 +28,20 @@ class Fact(BaseModel):
 
     def proof(self) -> str:
         return "\n".join(filter(None, (self.context, self.text)))
+
+
+def _with_an_internship(chosen: list, found: list) -> list:
+    """A recruiter looks for real internships, so the best one is always in the letter."""
+    internships = [
+        (entry, fact)
+        for _, kind, entry, fact in found
+        if kind == "experience"
+        and INTERNSHIP.search(fold(fact.proof()))
+        and not HIDDEN.search(fact.proof())
+    ]
+    if not internships or any(item in internships for item in chosen):
+        return chosen
+    return [*chosen[: MAX_FACTS - 1], internships[0]]
 
 
 class Availability(BaseModel):
@@ -65,9 +80,10 @@ def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> lis
             continue
         counts[entry] = counts.get(entry, 0) + 1
         chosen.append((entry, fact))
+    chosen = _with_an_internship(chosen[:MAX_FACTS], found)
     # The facts of one job or project stay together, the best one first
-    order = list(dict.fromkeys(entry for entry, _ in chosen[:MAX_FACTS]))
-    chosen = sorted(chosen[:MAX_FACTS], key=lambda item: order.index(item[0]))
+    order = list(dict.fromkeys(entry for entry, _ in chosen))
+    chosen = sorted(chosen, key=lambda item: order.index(item[0]))
     return studies + [fact for _, fact in chosen] if chosen else []
 
 

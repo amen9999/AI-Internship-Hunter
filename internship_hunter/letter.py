@@ -346,6 +346,9 @@ def problem(text: str, proof: str) -> str | None:
         for word in re.findall(rf"\b(?:{NUMBER_WORDS})\b", folded)
         if not _contains(flat_proof, word)
     ]
+    months, proof_months = _months(folded), _months(flat_proof)
+    if not missing and months and months < proof_months:
+        return "It gives only a part of the dates."
     different = {fold(word): word for word in reversed(missing)}
     return f"Not in the proof: {', '.join(reversed(different.values()))}." if missing else None
 
@@ -394,6 +397,10 @@ def _names_and_numbers(text: str) -> list[str]:
         if capital or capital_inside or any(character.isdigit() for character in word):
             found.append(word)
     return found
+
+
+def _months(folded: str) -> set[int]:
+    return {number for word in re.findall(r"[a-z]+", folded) if (number := month_number(word))}
 
 
 def _is_translation(word: str, flat_proof: str) -> bool:

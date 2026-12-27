@@ -40,6 +40,28 @@ def test_keeps_sentences_with_a_proof(text, proof):
     assert problem(text, proof) is None
 
 
+def test_dates_can_be_translated_but_not_shortened():
+    proof = "Stage chez Example, Juil. - Août 2025\nImages Docker"
+    assert problem("I built Docker images at Example from July to August 2025.", proof) is None
+    assert problem("I built Docker images at Example.", proof) is None
+    assert problem("I built Docker images at Example in August 2025.", proof)
+
+
+def test_the_best_internship_is_always_used():
+    cv = "PROJECTS\nPlatform\nDocker\nKubernetes\nEXPERIENCE\nCloud internship\nWrote scripts"
+    sections = [
+        SectionAnswer(
+            title_line=0, kind="projects", entries=[EntryAnswer(first_line=1, points=[2, 3])]
+        ),
+        SectionAnswer(
+            title_line=4, kind="experience", entries=[EntryAnswer(first_line=5, points=[6])]
+        ),
+    ]
+    outline = build_outline(OutlineAnswer(sections=sections), 7)
+    facts = choose_facts(outline, cv, ["Docker", "Kubernetes"])
+    assert [fact.text for fact in facts] == ["Docker", "Kubernetes", "Wrote scripts"]
+
+
 @pytest.mark.parametrize(
     "text",
     [
