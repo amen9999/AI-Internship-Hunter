@@ -117,6 +117,8 @@ def test_translates_the_cv_and_leaves_out_an_invention(ask):
         # Docker comes first, and ArgoCD was only in a project
         ("skills", "Containers: Docker (Compose, Swarm), ArgoCD, Podman"),
         ("skills", "Programming: Python"),
+        # Both are proven by the title of a project
+        ("skills", "Other tools: GitOps, Java"),
         ("section", "Experience"),
         ("entry", "Web intern, Example"),
         ("point", ""),

@@ -134,8 +134,9 @@ For every page, give:
 - reason: one or two short sentences in English, about this offer and this profile.
 - missing_skills: skills that the offer asks for and that are not in the profile.
 - asked_skills: up to 20 skills, tools and methods that this offer asks for, each one copied from
-  the page in 1 to 3 words. Leave out the menus, the other offers of the page and general
-  qualities such as "motivated".
+  the page in 1 to 3 words, without general words: "DevOps" and not "DevOps principles". Look at
+  the title, the tasks and the profile. Leave out the menus, the other offers of the page and
+  personal qualities such as "motivated".
 - deadline: the last day to apply, as YYYY-MM-DD, or null if the page doesn't give one.
 - deadline_quote: the exact words of the page that give this deadline, or null.
 - start: when the job or internship starts, as YYYY-MM or YYYY, or null if the page doesn't say it.

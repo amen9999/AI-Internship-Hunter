@@ -83,3 +83,13 @@ def test_uses_only_what_the_offer_asks_for():
         ("GitLab CI", "missing"),
         ("conteneurs", "same"),
     ]
+
+
+def test_general_words_and_typing_mistakes_do_not_make_a_skill_missing():
+    offer = Offer(
+        title="DevOps",
+        description="DevOps principles, automation tools, Terrafrom and Kubernetes",
+    )
+    asked = ["DevOps principles", "automation tools", "Terrafrom", "Kubernetes"]
+    words = ats.important_words(offer, asked, [], "DevOps, automation and Terraform")
+    assert [word.name for word in words if word.state == "missing"] == ["Kubernetes"]

@@ -17,6 +17,7 @@ Excel, PowerPoint, Power BI, Tableau, Looker Studio, Qlik, SAP, Salesforce, HubS
 Google Analytics, Google Ads, SEO, WordPress, Shopify, Mailchimp, Photoshop, Illustrator, InDesign,
 Premiere Pro, After Effects, Figma, Canva, AutoCAD, SolidWorks, CATIA, Revit, ArcGIS, MATLAB,
 Simulink, LabVIEW, SPSS, Stata, QuickBooks, Jira, Confluence, Trello, SQL, Scrum, React, Vue.js,
-Pandas, NumPy, TensorFlow, PyTorch, scikit-learn
+Pandas, NumPy, TensorFlow, PyTorch, scikit-learn, CloudWatch,
+OWASP Dependency-Check
 """
 TECHNOLOGIES = [name.strip() for name in TECHNOLOGIES.replace("\n", " ").split(",")]

@@ -24,9 +24,12 @@ class Fact(BaseModel):
     text: str
     # The title of the job or project
     context: str = ""
+    # The same title in the language of the letter
+    name: str = ""
 
     def proof(self) -> str:
-        return "\n".join(filter(None, (self.context, self.text)))
+        parts = (self.context, self.name, self.text)
+        return "\n".join(dict.fromkeys(filter(None, parts)))
 
 
 def _with_a_job(chosen: list, found: list) -> list:

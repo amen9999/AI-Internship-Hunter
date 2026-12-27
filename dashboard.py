@@ -1,5 +1,6 @@
 """The dashboard. Start it with: streamlit run dashboard.py"""
 
+import hashlib
 import re
 from datetime import date
 
@@ -362,7 +363,7 @@ def show_application(saved: SavedOffer) -> None:
                 cv = documents.draft_cv(saved, language)
             forget(f"cv-{saved.id}-")
             with st.spinner("Gemini is writing and checking your letter..."):
-                letter = documents.draft_letter(saved, cv.cv.language)
+                letter = documents.draft_letter(saved, cv.cv)
             forget(f"letter-{saved.id}")
         except HunterError as error:
             st.error(plain(str(error)))
@@ -381,16 +382,19 @@ def show_application(saved: SavedOffer) -> None:
 
 
 def forget(start: str) -> None:
-    """Remove the old text of the fields, and the tick, when a new version is written."""
+    """Remove the old text of the fields when a new version is written."""
     for key in list(st.session_state):
-        if str(key).startswith((start, "read-")):
+        if str(key).startswith(start):
             del st.session_state[key]
 
 
 def show_downloads(
     saved: SavedOffer, cv: documents.CvDraft | None, letter: documents.Draft | None
 ) -> None:
-    if not st.checkbox("I read every line, and everything is true.", key=f"read-{saved.id}"):
+    # The tick is for this exact text, so it goes away after a change
+    text = f"{cv.cv.model_dump_json() if cv else ''}{letter.text if letter else ''}"
+    key = f"read-{saved.id}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    if not st.checkbox("I read every line, and everything is true.", key=key):
         return
     name = config.required_setting("CANDIDATE_NAME")
     language = cv.cv.language if cv else "en"

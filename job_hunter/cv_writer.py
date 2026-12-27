@@ -64,6 +64,8 @@ class Block(BaseModel):
     kind: Literal["headline", "section", "summary", "skills", "entry", "point", "text"]
     text: str
     dates: str = ""
+    # The dates as the CV writes them
+    old_dates: str = ""
     # The label of a group of skills, such as "Cloud"
     label: str = ""
     # What the user wrote. Empty for a title that the program adds
@@ -116,7 +118,8 @@ RULES = """
 - Use a word of the offer only when it means the same as the word of the line.
 - point: start with the action, without "I", and without a dot at the end. In English, use the
   past tense, such as "Deployed" or "Set up". In French, use a noun, such as "Déploiement de".
-- title and label: only translate. Capital letters only for the first word and for names.
+- title and label: only translate, with usual words: "Stagiaire" is "Intern", "Licence" is
+  "Bachelor", "Cycle ingénieur" is "Engineering degree programme", "Outils" is "Tools".
 """
 
 PROMPT = f"""
@@ -124,11 +127,16 @@ Improve a CV for one job offer. You get numbered lines of the CV, and the offer.
 
 - language: {{language}}
 - same_language_as_cv: true if the lines are written in that language.
-- headline: who the candidate is, in 3 to 9 words, from the headline and summary lines. Put first
-  what fits the offer. Don't use the job title of the offer if the candidate isn't that.
-- summary: 2 to {MAX_SUMMARY} short sentences for the top of the CV: who the candidate is, the
-  experience that fits this offer best, then what the candidate looks for. No "I", no empty words
-  such as "passionate" or "motivated". For each sentence, line_ids gives every line that proves it.
+- headline: the line of kind headline in that language, or who the candidate is in 3 to 9 words.
+- summary: 3 complete sentences for the top of the CV, without "I" and without empty words such as
+  "passionate" or "motivated". line_ids gives every line that proves the sentence.
+  1. Who the candidate is, with every fact of the summary lines: the year of study, the school,
+     the field. "Élève ingénieur en dernière année à ..., spécialisé en ..." or "Final-year
+     engineering student at ..., specialised in ...".
+  2. The jobs and projects that fit this offer best, with the main tools: "Expérience de ... avec
+     ... lors d'un stage chez ..." or "Hands-on work with ... during an internship at ...".
+  3. What the candidate looks for, with every fact: the kind of job, the length and the start.
+     "Recherche un stage de fin d'études ..." or "Looking for a final-year internship ...".
 - lines: every line of kind title, label, point and text, written in that language. Reword the
   points so that a recruiter sees quickly what fits the offer.
 - skill_groups: for each of the NEW SKILLS, the id of the label where it fits best.
@@ -163,7 +171,7 @@ def write_cv(
     known_skills: list[str],
     language: Language | None = None,
 ) -> WrittenCV:
-    """`skills` are those of the offer that the CV has. `known_skills` are all those of the CV."""
+    """`skills` are those of the offer. `known_skills` are those that the CV proves."""
     return _Writer(outline, original, anonymized, extra, offer, skills, known_skills).write(
         language
     )
@@ -285,8 +293,9 @@ class _Writer:
             for entry in s["entries"]
         )
         found: list[str] = []
-        for skill in [*self.skills, *known_skills]:
-            wanted = skill in self.skills or any(has_skill(skill, t) for t in TECHNOLOGIES)
+        page = f"{self.offer.title}\n{self.offer.description}"
+        for skill in [*known_skills, *TECHNOLOGIES]:
+            wanted = has_skill(skill, page) or any(has_skill(skill, t) for t in TECHNOLOGIES)
             if (
                 wanted
                 and has_skill(skill, used)
@@ -335,7 +344,9 @@ class _Writer:
             n for n, line in self.lines.items() if line.kind in ("headline", "summary", "goal")
         ]
         self.headline_id = len(facts)
-        texts[self.headline_id] = answer.headline.strip().rstrip(".")
+        # The candidate chose this title, so it only changes in a translation
+        keep = self.same_language and self.headline
+        texts[self.headline_id] = keep or answer.headline.strip().rstrip(".")
         facts.append(self._proof(about or list(self.lines)))
         self.summary_ids = []
         for sentence in answer.summary[:MAX_SUMMARY]:
@@ -389,7 +400,8 @@ class _Writer:
             if not self.same_language and other_language(texts[number], self.language)
         }
         changed = {number: text for number, text in texts.items() if number not in same}
-        return refused | check(changed, facts, self.language)
+        translated = [] if self.same_language else [n for n in changed if self._kind(n) != "point"]
+        return refused | check(changed, facts, self.language, translated)
 
     def _new(self, number: int | None, source: str) -> tuple[str, str]:
         """The new text of a line and why it was refused, or the original when that is better."""
@@ -453,6 +465,7 @@ class _Writer:
                 kind="entry" if entry["is_title"] else "text",
                 text=text,
                 dates=dates if self.same_language else translate_dates(dates, self.language),
+                old_dates=dates,
                 source=entry["source"],
                 refused=refused,
             )
@@ -476,11 +489,18 @@ class _Writer:
             if "items" not in entry:
                 blocks += self._entry_blocks(entry)
                 continue
-            label = self._new(entry["id"], entry["label"])[0] or entry["label"]
+            label, refused = self._new(entry["id"], entry["label"])
+            label = label or entry["label"]
             items = [*_split_items(entry["items"]), *added.get(entry["id"], [])]
             items.sort(key=lambda item: -self._shared(item))
             blocks.append(
-                Block(kind="skills", label=label, text=", ".join(items), source=entry["all"])
+                Block(
+                    kind="skills",
+                    label=label,
+                    text=", ".join(items),
+                    source=entry["all"],
+                    refused=refused,
+                )
             )
         if self.new_skills:
             label = TITLES[self.language]["more skills"]

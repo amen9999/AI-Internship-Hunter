@@ -83,7 +83,10 @@ RULES = """
   or responsibility, and never make it sound better.
 - Keep the names of technologies, companies and projects as they are. You don't need to use all
   of them.
-- "context" is the job or project of the fact. Say its name in the first sentence about it.
+- "context" is the job or project of the fact. Say its name in the first sentence about it, in a
+  natural way: "During my DevOps internship at Example" or "Pendant mon stage DevOps chez
+  Example", never "my internship as an Intern" or "mon stage de Stagiaire". Leave out its dates.
+- Studies that go on: "I have been studying ... since 2024" or "J'étudie ... depuis 2024".
 - The sentences follow each other in the letter: don't start them all in the same way.
 """
 
@@ -93,8 +96,9 @@ Help to write a cover letter. You get a job offer and some facts from the CV of 
 - language: {{language}}
 - same_language_as_cv: true if the facts are written in that language.
 - job_title: the clean title of the job, copied from the offer, without the name of a website.
-- main_task: the most interesting task for this candidate, copied from the offer character by
-  character, 4 to 20 words, without the dot at the end.
+- main_task: the task of the offer that is the closest to the facts, copied from the offer
+  character by character, 4 to 20 words, without the dot at the end. Empty if the offer has no
+  such task in the language of the letter.
 - sentences: the facts as sentences of the letter, in that language.
 
 Rules for the sentences:
@@ -141,7 +145,8 @@ CLAIMS = [
     r"spanish|espagnol\w*",
     r"italian|italien\w*",
     r"arabic|arabe",
-    r"led|lead|leading|leader\w*|manag\w*|dirig\w*|encadr\w*|supervis\w*|pilot\w*",
+    r"led|lead|leading|leader\w*|dirig\w*|encadr\w*|supervis\w*|pilot\w*",
+    r"manag\w*|gestion\w*|ger(?:e|er|ant)|gere",
     r"years?|ans|annees?",
     r"months?|mois",
     r"expert\w*|proficien\w*|maitris\w*|mastered|mastery",
@@ -167,12 +172,13 @@ COMMON_WORDS = {
 PHRASES = {
     "fr": {
         "greeting": "Madame, Monsieur,",
-        "opening": "Je vous adresse ma candidature pour l'offre « {title} »{company}.",
+        "opening": "Je vous adresse ma candidature pour l'offre «\u00a0{title}\u00a0»{company}.",
         "company": " chez {name}",
         "skill": "Mon CV comprend aussi cette compétence citée dans votre offre : {skills}.",
         "skills": "Mon CV comprend aussi ces compétences citées dans votre offre : {skills}.",
         "and": " et ",
-        "task": "Dans cette offre, cette mission m'intéresse particulièrement : « {task} ».",
+        "task": "Dans cette offre, cette mission m'intéresse particulièrement : "
+        "«\u00a0{task}\u00a0».",
         "from_cv": "{context} : {text}.",
         "thanks": "Je reste à votre disposition pour un entretien et vous remercie de votre "
         "attention.",
@@ -203,7 +209,7 @@ def write_letter(
     """`language` is the one of the offer, unless another one is given."""
     page = f"{offer.title}\n{offer.company}\n{offer.location}\n{offer.description[:MAX_OFFER]}"
     items = [
-        {"fact": number, "context": fact.context, "text": fact.text}
+        {"fact": number, "context": fact.name or fact.context, "text": fact.text}
         for number, fact in enumerate(facts)
     ]
     prompt = PROMPT.format(language=language_rule(language))
@@ -273,7 +279,7 @@ def build_letter(
     others = [skill for skill in skills if not has_skill(skill, body)][:MAX_SKILLS]
 
     last = []
-    if len(task.split()) >= 3 and _flat(task) in page:
+    if len(task.split()) >= 3 and _flat(task) in page and not other_language(task, answer.language):
         last.append(phrases["task"].format(task=" ".join(task.split())))
     sentences = [Sentence(text=text, proof=facts[n].proof()) for n, text in used.items()]
     if availability:
@@ -296,8 +302,14 @@ def build_letter(
     )
 
 
-def check(texts: dict[int, str], facts: list[Fact], language: str) -> dict[int, str]:
-    """Return the facts whose sentence is missing or not proven, with the reason."""
+def check(
+    texts: dict[int, str], facts: list[Fact], language: str, translated: Iterable[int] = ()
+) -> dict[int, str]:
+    """Return the facts whose sentence is missing or not proven, with the reason.
+
+    `translated` has the numbers of the titles in another language. "Computer Science" has
+    capitals there without being a name, so only the second check can judge these words.
+    """
     refused = {}
     for number, text in texts.items():
         if not text.strip():
@@ -305,7 +317,7 @@ def check(texts: dict[int, str], facts: list[Fact], language: str) -> dict[int, 
         elif other_language(text, language):
             reason = "It is not in the language of the letter."
         else:
-            reason = problem(text, facts[number].proof())
+            reason = problem(text, facts[number].proof(), number in translated)
         if reason:
             refused[number] = reason
     return refused | second_check(
@@ -332,17 +344,22 @@ def second_check(texts: dict[int, str], facts: list[Fact]) -> dict[int, str]:
     }
 
 
-def problem(text: str, proof: str) -> str | None:
+def problem(text: str, proof: str, translated: bool = False) -> str | None:
     """The first check: the names, technologies, numbers and claims that are not in the proof."""
     if re.search(r"\[[^\]]*\]", text):
         return "It contains a placeholder."
     folded, flat_proof = _flat(text), _flat(proof)
     # The proof can say "Licence" or "Master" without the word "degree"
     folded = re.sub(r"\b((?:bachelor|master)(?:.?s)?) degree\b", r"\1", folded)
+    # ... and a "cycle ingénieur" is a programme of studies that gives a degree
+    if "cycle ingenieur" in flat_proof:
+        folded = folded.replace("engineering degree", "engineering")
     missing = [
         word
         for word in _names_and_numbers(text)
-        if not _contains(flat_proof, _flat(word)) and not _is_translation(word, flat_proof)
+        if not _contains(flat_proof, _flat(word))
+        and not _is_translation(word, flat_proof)
+        and not (translated and re.fullmatch(r"[A-Z][a-z]+", word))
     ]
     missing += [t for t in TECHNOLOGIES if has_skill(t, text) and not has_skill(t, proof)]
     for claim in CLAIMS:

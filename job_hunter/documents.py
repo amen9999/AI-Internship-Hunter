@@ -4,6 +4,7 @@ Gemini works on the anonymized CV. The name and the contact details are added he
 on this computer.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -86,7 +87,8 @@ def draft_cv(saved: SavedOffer, language: str | None = None) -> CvDraft:
     original, anonymized = _read_original()
     profile = _profile()
     known = [skill.name for skill in profile.technical_skills]
-    skills = matched_skills(profile, saved.offer)
+    asked = saved.assessment.asked_skills if saved.assessment else []
+    skills = [*matched_skills(profile, saved.offer), *asked]
     outline = _outline(anonymized)
     cv = write_cv(
         outline,
@@ -174,7 +176,8 @@ def saved_draft(saved: SavedOffer) -> Draft | None:
         return None
 
 
-def draft_letter(saved: SavedOffer, language: str | None = None) -> Draft:
+def draft_letter(saved: SavedOffer, cv: WrittenCV | None = None) -> Draft:
+    """With the new CV, the letter has its language and the same titles."""
     _, anonymized = _read_original()
     skills = _shared_skills(saved)
     outline = _outline(anonymized)
@@ -184,6 +187,16 @@ def draft_letter(saved: SavedOffer, language: str | None = None) -> Draft:
     if not facts:
         raise HunterError("No job or project was found in your CV.")
     availability = find_availability(outline, anonymized, extra_facts.split(extra.goal))
+    if cv:
+        names = {
+            title_key(f"{block.source} {block.old_dates}"): f"{block.text} {block.dates}".strip()
+            for block in cv.blocks
+            if block.kind == "entry" and not block.refused
+        }
+        for fact in facts:
+            # The studies have no context: their text is a title too
+            fact.name = names.get(title_key(fact.context or fact.text), "")
+    language = cv.language if cv else None
     letter = write_letter(facts, saved.offer, skills, availability, language)
     draft = Draft(cv_id=cv_id(anonymized), letter=letter, text=letter.text)
     save_draft(saved, draft)
@@ -216,6 +229,10 @@ def letter_files(text: str, job_title: str, today: date | None = None) -> dict[s
 
 def _cv_file(saved: SavedOffer) -> Path:
     return config.DRAFTS_FOLDER / f"cv-{saved.id}.json"
+
+
+def title_key(title: str) -> str:
+    return " ".join(re.findall(r"\w+", title.lower()))
 
 
 def _draft_file(saved: SavedOffer) -> Path:

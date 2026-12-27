@@ -241,3 +241,18 @@ def test_reads_the_availability(line, result):
     outline = build_outline(OutlineAnswer(sections=[section]), 2)
     found = find_availability(outline, f"{line}\nSKILLS")
     assert (found and (found.month, found.year)) == result
+
+
+def test_a_translated_title_can_have_capitals_that_are_not_names():
+    proof = "Stagiaire Cloud & DevOps, Exemple\nLicence en Informatique"
+    title = "Cloud & DevOps Intern, Exemple - Bachelor in Computer Science"
+    assert problem(title, proof)
+    assert problem(title, proof, translated=True) is None
+    # Technologies, numbers and levels are still checked
+    for invention in ("Terraform Intern", "Intern for 6 months", "Master in Computer Science"):
+        assert problem(invention, proof, translated=True)
+
+
+def test_managed_is_proven_by_gestion():
+    assert problem("Created and managed Helm charts", "Création et gestion de charts Helm") is None
+    assert problem("Managed Helm charts", "Installation de charts Helm")

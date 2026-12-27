@@ -4,6 +4,7 @@ Everything happens on this computer. There is no score, because each ATS works d
 """
 
 import re
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -53,6 +54,8 @@ def important_words(offer: Offer, asked: list[str], skills: list[str], cv: str) 
         if any(fold(name) in found for name in names):
             continue
         in_cv = [cv[start:end] for start, end in skill_places(skill, cv)]
+        if not in_cv and _has_same_words(skill, cv):
+            in_cv = names[:1]
         same = next((name for name in names if fold(name) in map(fold, in_cv)), None)
         if same:
             word = Word(same, "same", same)
@@ -70,6 +73,26 @@ def important_words(offer: Offer, asked: list[str], skills: list[str], cv: str) 
         if word.state != "missing"
         or not any(name != word.name and has_skill(word.name, name) for name in missing)
     ]
+
+
+# Words that add nothing to the name of a skill, in English and French
+GENERAL_WORDS = set(
+    "principles practices tools knowledge basics concepts environment environments skills using "
+    "principes pratiques outils connaissances notions bases environnement environnements "
+    "of in the and with de des du d l la le les en et avec".split()
+)
+
+
+def _has_same_words(skill: str, cv: str) -> bool:
+    """ "DevOps principles" is in a CV that says "DevOps". So is "Terrafrom", a typing mistake."""
+    words = [word for word in re.findall(r"[^\W_][\w+#/.-]*", fold(skill))]
+    words = [word for word in words if word not in GENERAL_WORDS]
+    known = [fold(name) for name in TECHNOLOGIES]
+    words = [
+        next(iter(get_close_matches(word, known, 1, 0.88)), word) if len(word) > 6 else word
+        for word in words
+    ]
+    return bool(words) and all(has_skill(word, cv) for word in words)
 
 
 def missing_title_words(offer: Offer, roles: list[str], cv: str) -> list[str]:

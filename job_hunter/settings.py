@@ -19,7 +19,7 @@ LEVELS = {
 
 
 # Change it when the offers must be read again in a new way
-SCORE_VERSION = "2"
+SCORE_VERSION = "3"
 
 
 class SearchSettings(BaseModel):
