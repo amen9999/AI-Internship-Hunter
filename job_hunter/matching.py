@@ -48,6 +48,7 @@ class Answer(BaseModel):
     score: int
     reason: str
     missing_skills: list[str]
+    asked_skills: list[str] = []
     deadline: str | None = None
     deadline_quote: str | None = None
     start: str | None = None
@@ -132,6 +133,9 @@ For every page, give:
   If the candidate has other wishes, lower the score when the page clearly goes against them.
 - reason: one or two short sentences in English, about this offer and this profile.
 - missing_skills: skills that the offer asks for and that are not in the profile.
+- asked_skills: up to 20 skills, tools and methods that this offer asks for, each one copied from
+  the page in 1 to 3 words. Leave out the menus, the other offers of the page and general
+  qualities such as "motivated".
 - deadline: the last day to apply, as YYYY-MM-DD, or null if the page doesn't give one.
 - deadline_quote: the exact words of the page that give this deadline, or null.
 - start: when the job or internship starts, as YYYY-MM or YYYY, or null if the page doesn't say it.
@@ -219,6 +223,7 @@ def _checked(offer: Offer, answer: Answer) -> tuple[Offer, Assessment]:
         score=min(max(answer.score, 0), 100),
         reason=answer.reason,
         missing_skills=answer.missing_skills,
+        asked_skills=[skill for skill in answer.asked_skills if found(skill)],
         deadline=deadline,
         start=verified_start(answer.start or "", answer.start_quote or "", text),
     )

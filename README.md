@@ -32,13 +32,16 @@ In the dashboard you sort the offers: interested, applied, or not for you. The a
 
 ## Prepare an application
 
-For each offer, the app can check your CV and prepare two Word drafts:
+For each offer, one button writes a CV and a cover letter together, in the language of the offer (French or English), as PDF and Word files.
 
-- **ATS check:** many companies store CVs in an applicant tracking system, which reads their text and searches words. The check shows which skills of the offer are in your CV, which are missing or written in another way, and what makes your file hard to read, such as columns, text boxes or missing section titles. It runs on your computer and gives no score, because each system is different.
-- **CV:** the same words as your CV, in a simple layout. The points that match the offer come first, and its skills are in bold. Gemini only gives the line numbers of each section, so it can't add or change a word.
-- **Cover letter:** the app chooses the lines of your CV that fit the offer, and Gemini turns each one into a sentence. Rules check the names, numbers and claims such as a degree, then a second request compares each sentence with its CV line only. A sentence that fails is written again. The app writes the rest itself, such as the greeting and the skills shared with the offer.
+- **CV:** a headline and summary for this offer, clearer points, the tools that your jobs and projects name but your list of skills forgets, and the parts that fit the offer first.
+- **Cover letter:** the app chooses the lines of your CV that fit the offer, and Gemini turns each one into a sentence. The app writes the rest itself, such as the greeting.
+- **Extra facts:** you can write once what your CV doesn't say, such as your languages, a certificate or a number about a project. Every new CV and letter can use it.
+- **ATS check:** many companies store CVs in an applicant tracking system, which reads their text and searches words. The check shows which skills of the offer your CV has, writes in another way or misses, and what makes your file hard to read. It runs on your computer and gives no score, because each system is different.
 
-You can correct the letter in the dashboard. Your name is added on your computer, and never sent to Gemini.
+**Nothing should be invented.** Rules compare the names, numbers and claims of each new line with the line of the CV that it comes from. Then a second request to Gemini compares only these two lines. A line that fails is written again, and after a second failure your own words are kept, or the line is left out if it can't be translated. A missing skill is shown, and never added. You see each change next to your own words and can correct it before the download.
+
+Your name, contact details and links are added on your computer, and never sent to Gemini.
 
 ## Run it
 
@@ -105,12 +108,13 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 ## Limitations
 
 - Personal details are found with rules, so an unusual format can be missed. Read the anonymized text before you approve it, and hide what is left.
-- A letter leaves out the lines of your CV that have a hidden word.
+- A line of your CV with a hidden word is not used in the letter, and stays as it is in the CV.
 - Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch. Some sites refuse to be read by a program.
 - For the same reason, a closed offer can still be shown. The dashboard marks the offers that could not be checked.
 - The words for an internship or a level are known in the main languages of the listed countries. The languages other than English and French have been tested less.
 - The list of known skills covers IT and common tools of other fields. The others are found by Gemini only.
 - The ATS check has not been compared with a real applicant tracking system.
-- The checks of the letter are strict but not perfect. Read and correct every line before you send it.
-- The CV draft is in the language of your CV and doesn't copy its design. Columns are read one after the other when each one has a section title.
+- The checks of the CV and the letter are strict but not perfect. Read and correct every line before you send them.
+- The new CV has one simple design, and not the one of your own CV. Columns are read one after the other when each one has a section title.
+- The PDF files only have the letters of Western European languages. The Word files have them all.
 - The scores come from an AI model and can change a little between runs. Read the offer before you apply.

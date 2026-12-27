@@ -3,8 +3,9 @@ from io import BytesIO
 
 import pytest
 from docx import Document
+from pypdf import PdfReader
 
-from job_hunter import config, documents, gemini
+from job_hunter import config, documents, extra_facts, gemini
 from job_hunter.errors import HunterError
 from job_hunter.outline import (
     EntryAnswer,
@@ -14,7 +15,6 @@ from job_hunter.outline import (
     separate_labels,
 )
 from job_hunter.privacy import anonymize
-from job_hunter.tailored_cv import reorder
 
 LINES = """Zoé
 Karoui
@@ -55,78 +55,22 @@ def paragraphs(word):
     return [p.text for p in Document(BytesIO(word)).paragraphs]
 
 
-def test_the_cv_has_the_same_words_in_a_better_order():
-    outline = build_outline(ANSWER, len(LINES))
-    skills = ["Docker", "Terraform", "AWS"]
-    word = documents.cv_to_word(reorder(outline, LINES, skills), LINES, skills)
-    assert paragraphs(word) == [
-        "Zoé",
-        "Karoui",
-        "zoe@example.com",
-        "EXPERIENCE",
-        "Web intern\t2026",
-        "Built Docker images with Terraform",
-        "Wrote pages",
-        # A job stays in its place, even when it doesn't match
-        "Shop assistant\t2025",
-        "PROJECTS",
-        "Cloud platform",
-        "Docker and AWS",
-        "Game in Java",
-    ]
-    bold = [r.text for p in Document(BytesIO(word)).paragraphs for r in p.runs if r.bold]
-    assert bold == [
-        "Web intern",
-        "Docker",
-        "Terraform",
-        "Shop assistant",
-        "Cloud platform",
-        "Docker",
-        "AWS",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("title", "result"),
-    [
-        (
-            "Stage DevOps - Example juin 2026 – août 2026",
-            "Stage DevOps - Example\tjuin 2026 – août 2026",
-        ),
-        ("Intern | 06/2026 - 08/2026", "Intern\t06/2026 - 08/2026"),
-        ("Engineering degree (2023 - present)", "Engineering degree\t2023 - present"),
-        ("Stage juillet - août 2026", "Stage\tjuillet - août 2026"),
-        ("Hackathon 2026 winner", "Hackathon 2026 winner"),
-    ],
-)
-def test_puts_the_dates_on_the_right(title, result):
-    document = Document()
-    documents._add_entry_title(document, title, True, [])
-    assert document.paragraphs[0].text == result
-
-
-def test_bold_covers_the_whole_name_and_the_label():
-    document = Document()
-    text = "Outils : GitHub Actions, Docker et Kubernetes."
-    documents._add_with_label(
-        document.add_paragraph(), text, ["GitHub Actions", "GitHub", "Docker"]
-    )
-    paragraph = document.paragraphs[0]
-    assert paragraph.text == text
-    assert [r.text for r in paragraph.runs if r.bold] == ["Outils :", "GitHub Actions", "Docker"]
-
-
 def test_the_letter_has_the_contact_details(project):
-    word = documents.letter_to_word("Hello\n\nKind regards,", "DevOps Intern", date(2026, 12, 1))
-    assert paragraphs(word) == [
+    extra_facts.save(extra_facts.ExtraFacts(links="zoe.example.org"))
+    day = date(2026, 12, 1)
+    files = documents.letter_files("Hello\n\nKind regards,", "DevOps Intern", day)
+    assert paragraphs(files["docx"]) == [
         "Zoé Karoui",
         "+33 6 12 34 56 78",
+        "zoe.example.org",
         "01/12/2026",
         "DevOps Intern",
         "Hello",
         "Kind regards,",
         "Zoé Karoui",
     ]
+    pdf = PdfReader(BytesIO(files["pdf"])).pages[0].extract_text().split("\n")
+    assert pdf == paragraphs(files["docx"])
 
 
 @pytest.mark.parametrize("lines", [(3, 3), (5, 4), (3, 99), (-1, 4)])

@@ -1,0 +1,196 @@
+import json
+
+import pytest
+from docx import Document
+from pypdf import PdfReader
+
+from job_hunter import cv_writer, gemini
+from job_hunter.cv_design import to_pdf, to_word
+from job_hunter.cv_writer import CvAnswer, Placement, SummarySentence, WrittenLine, write_cv
+from job_hunter.dates import translate_dates
+from job_hunter.errors import HunterError
+from job_hunter.extra_facts import ExtraFacts
+from job_hunter.letter import Verdict, Verdicts
+from job_hunter.offers import Offer
+from job_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer, build_outline
+
+CV = """[NAME]
+Étudiant en cloud
+[CONTACT LINE]
+PROFIL
+Étudiant en dernière année. Je cherche un stage.
+COMPÉTENCES
+Conteneurs : Podman, Docker (Compose, Swarm)
+Langages : Python
+PROJETS
+Jeu en Java
+Plateforme GitOps
+• Déploiement avec ArgoCD et Docker
+EXPÉRIENCE
+Stagiaire web, Example juil. – août 2026
+• Création de pages pour [NAME]
+• Mise en place de tests avec Python""".split("\n")
+REAL = [line.replace("[NAME]", "Zoé").replace("[CONTACT LINE]", "z@example.com") for line in CV]
+OFFER = Offer(title="DevOps Intern", description="Docker, ArgoCD and Python")
+SKILLS = ["Docker", "ArgoCD", "Python"]
+ENGLISH = {
+    "Conteneurs": "Containers",
+    "Langages": "Programming",
+    "Jeu en Java": "Game in Java",
+    "Plateforme GitOps": "GitOps platform",
+    "Déploiement avec ArgoCD et Docker": "Deployed with ArgoCD and Docker",
+    "Stagiaire web, Example": "Web intern, Example",
+    # An invention
+    "Mise en place de tests avec Python": "Set up 40 tests with Python in production",
+    "Anglais : B2": "English: B2",
+}
+
+
+def outline():
+    def section(title, kind, *entries):
+        entries = [EntryAnswer(first_line=first, points=points) for first, points in entries]
+        return SectionAnswer(title_line=title, kind=kind, entries=entries)
+
+    sections = [
+        section(3, "other", (4, [])),
+        section(5, "skills", (6, []), (7, [])),
+        section(8, "projects", (9, []), (10, [11])),
+        section(12, "experience", (13, [14, 15])),
+    ]
+    return build_outline(OutlineAnswer(sections=sections), len(CV))
+
+
+@pytest.fixture
+def ask(monkeypatch):
+    """Fake answers. `new` has the new text of each line."""
+    sent = []
+
+    def use(new, language, same, headline="", summary=()):
+        def answer(prompt, kind, model=None):
+            sent.append(prompt)
+            if kind is Verdicts:
+                items = json.loads(prompt.split("SENTENCES:\n")[1])
+                return Verdicts(
+                    verdicts=[Verdict(number=i["number"], unproven_parts=[]) for i in items]
+                )
+            if kind is cv_writer.Rewritten:
+                return cv_writer.Rewritten(lines=[])
+            lines = json.loads(prompt.split("LINES:\n")[1].split("\n\nNEW SKILLS")[0])
+            group = next(line["id"] for line in lines if line["text"] == "Conteneurs")
+            return CvAnswer(
+                language=language,
+                same_language_as_cv=same,
+                headline=headline,
+                summary=[SummarySentence(text=t, line_ids=[0, 1, 2]) for t in summary],
+                lines=[
+                    WrittenLine(id=line["id"], text=new.get(line["text"], line["text"]))
+                    for line in lines
+                ],
+                skill_groups=[Placement(skill="argocd", group_id=group)],
+            )
+
+        monkeypatch.setattr(gemini, "ask", answer)
+        return sent
+
+    return use
+
+
+def write(extra=None):
+    return write_cv(outline(), REAL, CV, extra or ExtraFacts(), OFFER, SKILLS, [*SKILLS, "Podman"])
+
+
+def shown(cv):
+    return [(b.kind, f"{b.label}: {b.text}" if b.label else b.text) for b in cv.blocks]
+
+
+def test_translates_the_cv_and_leaves_out_an_invention(ask):
+    summary = ["Final-year student with a GitOps", "Student in cloud", "Looks for an internship"]
+    sent = ask(ENGLISH, "en", False, "Cloud student", summary)
+    extra = ExtraFacts(languages="Anglais : B2")
+    cv = write(extra)
+    assert shown(cv) == [
+        ("headline", "Cloud student"),
+        ("section", "Profile"),
+        # The first sentence names GitOps, which is not in the lines it gave as a proof
+        ("summary", "Student in cloud. Looks for an internship."),
+        ("section", "Skills"),
+        # Docker comes first, and ArgoCD was only in a project
+        ("skills", "Containers: Docker (Compose, Swarm), ArgoCD, Podman"),
+        ("skills", "Programming: Python"),
+        ("section", "Experience"),
+        ("entry", "Web intern, Example"),
+        ("point", ""),
+        ("point", "Création de pages pour Zoé"),
+        ("section", "Projects"),
+        ("entry", "GitOps platform"),
+        ("point", "Deployed with ArgoCD and Docker"),
+        ("entry", "Game in Java"),
+        ("section", "Languages"),
+        ("text", "English: B2"),
+    ]
+    refused = [block for block in cv.blocks if block.kind == "point" and block.refused]
+    assert [block.source for block in refused] == ["Mise en place de tests avec Python"]
+    assert refused[0].refused == "It was not written."
+    assert next(b for b in cv.blocks if b.kind == "entry").dates == "July – August 2026"
+    assert not any("Zoé" in prompt or "example.com" in prompt for prompt in sent)
+
+
+def test_keeps_the_original_when_a_new_line_is_not_proven(ask):
+    new = {
+        "Déploiement avec ArgoCD et Docker": "Déploiement GitOps avec ArgoCD et Docker",
+        "Mise en place de tests avec Python": "Mise en place de 40 tests avec Python",
+        "Jeu en Java": "Jeu en ligne en Java",
+    }
+    ask(new, "fr", True, "Étudiant expert en cloud")
+    extra = ExtraFacts(entries={"Plateforme GitOps": "Ajout de 3 environnements"})
+    texts = [block.text for block in write(extra).blocks]
+    assert "Déploiement GitOps avec ArgoCD et Docker" in texts
+    assert "Ajout de 3 environnements" in texts
+    assert "Mise en place de tests avec Python" in texts
+    # Titles never change in the same language
+    assert "Jeu en Java" in texts
+    assert "Étudiant en cloud" in texts
+    assert "PROFIL" in texts
+    assert "Étudiant en dernière année. Je cherche un stage." in texts
+
+
+def test_a_line_that_is_not_translated_is_refused(ask):
+    ask({}, "en", False, "Cloud student")
+    block = next(b for b in write().blocks if b.source.startswith("Mise en place"))
+    assert block.text == ""
+    assert block.refused
+
+
+def test_the_files_have_the_same_text(ask, tmp_path):
+    ask(ENGLISH, "en", False, "Cloud student")
+    cv = write()
+    (tmp_path / "cv.pdf").write_bytes(to_pdf(cv, "Zoé Karoui", ["z@example.com"]))
+    (tmp_path / "cv.docx").write_bytes(to_word(cv, "Zoé Karoui", ["z@example.com"]))
+    pages = PdfReader(tmp_path / "cv.pdf").pages
+    assert len(pages) == 1
+    pdf = pages[0].extract_text()
+    word = "\n".join(p.text for p in Document(tmp_path / "cv.docx").paragraphs)
+    for text in ("Zoé Karoui", "z@example.com", "EXPERIENCE", "Containers: Docker", "July"):
+        assert text in pdf
+        assert text in word
+
+
+def test_explains_a_character_that_the_pdf_cannot_show(ask):
+    ask(ENGLISH, "en", False, "Cloud student")
+    cv = write()
+    with pytest.raises(HunterError, match="Use the Word file"):
+        to_pdf(cv, "Zoé 王", [])
+    assert to_word(cv, "Zoé 王", [])
+
+
+@pytest.mark.parametrize(
+    ("dates", "language", "result"),
+    [
+        ("Juil. – Août 2026", "en", "July – August 2026"),
+        ("June 2025 - present", "fr", "juin 2025 - Présent"),
+        ("2024 – Présent", "en", "2024 – Present"),
+        ("06/2026", "en", "06/2026"),
+    ],
+)
+def test_translates_dates(dates, language, result):
+    assert translate_dates(dates, language) == result

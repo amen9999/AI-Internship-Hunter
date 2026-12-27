@@ -11,7 +11,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from pypdf import PdfReader
 
-from job_hunter.matching import field_words, skill_places
+from job_hunter.matching import field_words, has_skill, skill_places
 from job_hunter.offers import Offer
 from job_hunter.pdf_layout import read_columns, section_kind
 from job_hunter.privacy import EMAIL, find_phone_numbers
@@ -36,11 +36,15 @@ class Check(NamedTuple):
     text: str
 
 
-def important_words(offer: Offer, skills: list[str], cv: str) -> list[Word]:
-    """The skills that the offer names, and how the CV writes them."""
+def important_words(offer: Offer, asked: list[str], skills: list[str], cv: str) -> list[Word]:
+    """The skills that the offer asks for, and how the CV writes them.
+
+    `asked` was read by Gemini. Without it, every known skill in the text is used, but a web page
+    also has menus and other offers.
+    """
     page = f"{offer.title}\n{offer.description}"
     found: dict[str, Word] = {}
-    for skill in [*skills, *TECHNOLOGIES]:
+    for skill in asked or [*skills, *TECHNOLOGIES]:
         places = skill_places(skill, page)
         if not places:
             continue
@@ -57,7 +61,15 @@ def important_words(offer: Offer, skills: list[str], cv: str) -> list[Word]:
         else:
             word = Word(names[0], "missing")
         found |= {fold(name): word for name in names}
-    return list(dict.fromkeys(found.values()))
+    words = list(dict.fromkeys(found.values()))
+    # "GitLab" says nothing more when "GitLab CI" is missing too
+    missing = [word.name for word in words if word.state == "missing"]
+    return [
+        word
+        for word in words
+        if word.state != "missing"
+        or not any(name != word.name and has_skill(word.name, name) for name in missing)
+    ]
 
 
 def missing_title_words(offer: Offer, roles: list[str], cv: str) -> list[str]:

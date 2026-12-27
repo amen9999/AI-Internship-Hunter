@@ -25,7 +25,7 @@ def problems(file):
 def test_compares_the_words_of_the_offer_and_the_cv():
     offer = Offer(title="DevOps Engineer", description="docker, K8s, Ansible and good humour.")
     words = ats.important_words(
-        offer, ["Docker", "Kubernetes", "Python", "Ansible"], "Docker, Kubernetes, Python"
+        offer, [], ["Docker", "Kubernetes", "Python", "Ansible"], "Docker, Kubernetes, Python"
     )
     assert words == [
         ("docker", "same", "docker"),
@@ -36,7 +36,7 @@ def test_compares_the_words_of_the_offer_and_the_cv():
 
 def test_an_offer_with_both_names_accepts_each_one():
     offer = Offer(title="A", description="Kubernetes (K8s)")
-    (word,) = ats.important_words(offer, ["Kubernetes"], "K8s")
+    (word,) = ats.important_words(offer, [], ["Kubernetes"], "K8s")
     assert word.state == "same"
 
 
@@ -72,3 +72,14 @@ def test_finds_what_is_risky_in_a_word_file(tmp_path):
     found = " ".join(problems(file))
     assert "tables" in found
     assert "header" in found
+
+
+def test_uses_only_what_the_offer_asks_for():
+    offer = Offer(title="A", description="GitLab CI, conteneurs. Other offers: Java developer")
+    words = ats.important_words(
+        offer, ["GitLab", "GitLab CI", "conteneurs"], ["Java"], "Conteneurs"
+    )
+    assert [(word.name, word.state) for word in words] == [
+        ("GitLab CI", "missing"),
+        ("conteneurs", "same"),
+    ]

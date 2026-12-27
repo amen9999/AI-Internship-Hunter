@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from job_hunter import gemini
 from job_hunter.config import letter_model
+from job_hunter.dates import MONTH_NAMES
 from job_hunter.deadlines import month_number
 from job_hunter.errors import HunterError
 from job_hunter.facts import MIN_FACTS, Availability, Fact
@@ -89,7 +90,7 @@ RULES = """
 PROMPT = f"""
 Help to write a cover letter. You get a job offer and some facts from the CV of a candidate.
 
-- language: "fr" if the offer is in French, "en" for any other language.
+- language: {{language}}
 - same_language_as_cv: true if the facts are written in that language.
 - job_title: the clean title of the job, copied from the offer, without the name of a website.
 - main_task: the most interesting task for this candidate, copied from the offer character by
@@ -147,7 +148,7 @@ CLAIMS = [
     r"awards?|won|prix|laureat\w*",
     r"production",
     r"clients?|customers?",
-    r"internships?|interned|stages?|stagiaire",
+    r"internships?|interns?|interned|stages?|stagiaire",
     r"administ\w*",
     r"background|experience\w*|experiment\w*",
     r"half|halved|moitie",
@@ -163,13 +164,6 @@ COMMON_WORDS = {
     "fr": set("je j le la les des du une un et avec dans pour sur en mon ma mes au aux ai".split()),
     "en": set("i the an and with in for on my of to using as at from by was have".split()),
 }
-MONTHS_FR = (
-    "janvier février mars avril mai juin juillet août septembre octobre novembre décembre"
-).split()
-MONTHS_EN = (
-    "January February March April May June July August September October November December"
-).split()
-
 PHRASES = {
     "fr": {
         "greeting": "Madame, Monsieur,",
@@ -200,18 +194,26 @@ PHRASES = {
 
 
 def write_letter(
-    facts: list[Fact], offer: Offer, skills: list[str], availability: Availability | None = None
+    facts: list[Fact],
+    offer: Offer,
+    skills: list[str],
+    availability: Availability | None = None,
+    language: Literal["fr", "en"] | None = None,
 ) -> Letter:
+    """`language` is the one of the offer, unless another one is given."""
     page = f"{offer.title}\n{offer.company}\n{offer.location}\n{offer.description[:MAX_OFFER]}"
     items = [
         {"fact": number, "context": fact.context, "text": fact.text}
         for number, fact in enumerate(facts)
     ]
+    prompt = PROMPT.format(language=language_rule(language))
     answer = gemini.ask(
-        f"{PROMPT}\nFACTS:\n{json.dumps(items, ensure_ascii=False)}\n\nOFFER:\n{page}",
+        f"{prompt}\nFACTS:\n{json.dumps(items, ensure_ascii=False)}\n\nOFFER:\n{page}",
         LetterAnswer,
         letter_model(),
     )
+    if language:
+        answer = answer.model_copy(update={"language": language})
     texts = _by_fact(answer.sentences, range(len(facts)))
     refused = check(texts, facts, answer.language)
     if refused:
@@ -228,6 +230,10 @@ def write_letter(
         texts |= new
         refused = check(new, facts, answer.language)
     return build_letter(answer, texts, refused, facts, offer, skills, availability)
+
+
+def language_rule(language: str | None) -> str:
+    return f'always "{language}"' if language else '"fr" if the offer is in French, else "en"'
 
 
 def build_letter(
@@ -296,7 +302,7 @@ def check(texts: dict[int, str], facts: list[Fact], language: str) -> dict[int, 
     for number, text in texts.items():
         if not text.strip():
             reason = "It was not written."
-        elif _other_language(text, language):
+        elif other_language(text, language):
             reason = "It is not in the language of the letter."
         else:
             reason = problem(text, facts[number].proof())
@@ -331,6 +337,8 @@ def problem(text: str, proof: str) -> str | None:
     if re.search(r"\[[^\]]*\]", text):
         return "It contains a placeholder."
     folded, flat_proof = _flat(text), _flat(proof)
+    # The proof can say "Licence" or "Master" without the word "degree"
+    folded = re.sub(r"\b((?:bachelor|master)(?:.?s)?) degree\b", r"\1", folded)
     missing = [
         word
         for word in _names_and_numbers(text)
@@ -363,10 +371,10 @@ def _availability_sentence(availability: Availability, language: str) -> str:
     month, year = availability.month, availability.year
     if language == "fr":
         # "d'avril", "d'août", "d'octobre"
-        name = MONTHS_FR[month - 1] if month else ""
+        name = MONTH_NAMES["fr"][month - 1] if month else ""
         of = "d'" if name[:1] in ("a", "o") else "de "
         return f"Je suis disponible à partir {of}{name + ' ' if name else ''}{year}."
-    return f"I am available from {MONTHS_EN[month - 1] + ' ' if month else ''}{year}."
+    return f"I am available from {MONTH_NAMES['en'][month - 1] + ' ' if month else ''}{year}."
 
 
 def _skills_sentence(skills: list[str], phrases: dict[str, str]) -> str:
@@ -376,7 +384,7 @@ def _skills_sentence(skills: list[str], phrases: dict[str, str]) -> str:
     return phrase.format(skills=_join(skills, phrases["and"]))
 
 
-def _other_language(text: str, language: str) -> bool:
+def other_language(text: str, language: str) -> bool:
     words = re.findall(r"[a-z]+", fold(text))
     count = {name: sum(word in common for word in words) for name, common in COMMON_WORDS.items()}
     return count["fr" if language == "en" else "en"] > count[language]

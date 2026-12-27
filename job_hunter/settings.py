@@ -18,6 +18,10 @@ LEVELS = {
 }
 
 
+# Change it when the offers must be read again in a new way
+SCORE_VERSION = "2"
+
+
 class SearchSettings(BaseModel):
     kind: Literal["job", "internship"] = "job"
     # Only used for jobs
@@ -65,7 +69,7 @@ class SearchSettings(BaseModel):
     def for_scoring(self) -> str:
         """What the score depends on. When it changes, the offers are scored again."""
         used = {"kind", "roles", "wishes"} | ({"level"} if self.kind == "job" else set())
-        return self.model_dump_json(include=used)
+        return SCORE_VERSION + self.model_dump_json(include=used)
 
 
 def load() -> SearchSettings:

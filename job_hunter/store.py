@@ -43,6 +43,8 @@ class Assessment(BaseModel):
     score: int
     reason: str
     missing_skills: list[str] = Field(default_factory=list)
+    # The skills that the offer asks for, in its own words
+    asked_skills: list[str] = Field(default_factory=list)
     deadline: date | None = None
     # "2027-02", or only "2027"
     start: str | None = None
