@@ -47,7 +47,9 @@ STRICT RULES:
 1. Use only information explicitly present in the CV.
 2. Never invent skills, qualifications, dates or experience.
 3. Give evidence from the CV for every technical skill.
-4. Write one technology per skill, with its usual short name: "Docker", "AWS", "CI/CD".
+4. List every technology named anywhere in the CV: in the skills, the projects and the experience.
+   Write each one as a separate skill, with its usual short name. "Docker/Kubernetes (Helm)" is
+   three skills: "Docker", "Kubernetes" and "Helm".
 5. Use null or empty lists when information is missing.
 6. Do not attempt to identify the candidate.
 

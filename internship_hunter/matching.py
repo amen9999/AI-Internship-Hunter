@@ -1,6 +1,6 @@
 """Compares the offers with the profile.
 
-1. Skills: an exact word search, used to choose which offers Gemini reads.
+1. The job title and an exact search of the skills choose which offers Gemini reads.
 2. Gemini reads those offers and gives each one a score, a reason and the missing skills.
 """
 
@@ -10,7 +10,7 @@ import re
 from pydantic import BaseModel, Field
 
 from internship_hunter import gemini
-from internship_hunter.config import MAX_OFFERS_FOR_AI
+from internship_hunter.config import MAX_OFFERS_FOR_AI, ROLE_WORDS
 from internship_hunter.errors import HunterError
 from internship_hunter.offers import Offer
 from internship_hunter.profile import CandidateProfile
@@ -75,7 +75,7 @@ def _find(name: str, text: str) -> bool:
 
 
 def match_skills(profile: CandidateProfile, offers: list[Offer]) -> list[Match]:
-    """Find the skills shared with each offer, and put the offers that share the most first."""
+    """Find the skills shared with each offer, and put the best offers first."""
     skills = list(dict.fromkeys(skill.name for skill in profile.technical_skills))
     matches = [
         Match(
@@ -86,7 +86,13 @@ def match_skills(profile: CandidateProfile, offers: list[Offer]) -> list[Match]:
         )
         for offer in offers
     ]
-    return sorted(matches, key=lambda match: len(match.matched_skills), reverse=True)
+    return sorted(matches, key=_relevance, reverse=True)
+
+
+def _relevance(match: Match) -> tuple[bool, int]:
+    """The right job title counts first, then the number of shared skills."""
+    right_title = any(has_skill(word, match.offer.title) for word in ROLE_WORDS)
+    return right_title, len(match.matched_skills)
 
 
 PROMPT = """
@@ -147,5 +153,5 @@ def score_with_ai(profile: CandidateProfile, matches: list[Match]) -> list[Match
                 )
             )
     scored.sort(key=lambda match: match.ai_score, reverse=True)
-    not_scored.sort(key=lambda match: len(match.matched_skills), reverse=True)
+    not_scored.sort(key=_relevance, reverse=True)
     return scored + not_scored

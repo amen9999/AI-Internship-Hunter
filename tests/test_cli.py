@@ -78,7 +78,7 @@ def test_the_whole_program(project, prompts):
 def test_privacy_sends_nothing(project, prompts):
     assert cli.main(["privacy"]) == 0
     assert prompts == []
-    assert "[NAME] - Student | [PHONE]" in config.ANONYMIZED_CV_FILE.read_text(encoding="utf-8")
+    assert "[CONTACT LINE]" in config.ANONYMIZED_CV_FILE.read_text(encoding="utf-8")
 
 
 def test_sorts_by_skills_when_gemini_fails(project, prompts, monkeypatch, capsys):

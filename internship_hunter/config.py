@@ -23,6 +23,18 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 TARGET_ROLES = ["Cloud Engineer", "DevOps Engineer"]
 
 
+# An offer with one of these words in its title is read by Gemini before the others
+ROLE_WORDS = [
+    "cloud",
+    "devops",
+    "devsecops",
+    "sre",
+    "site reliability",
+    "infrastructure",
+    "platform",
+]
+
+
 @dataclass(frozen=True)
 class Country:
     code: str

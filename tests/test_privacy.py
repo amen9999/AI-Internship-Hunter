@@ -41,9 +41,8 @@ def test_removes_every_way_of_writing_the_name(text):
     ],
 )
 def test_removes_phone_numbers(phone):
-    result = anonymize(f"Tel: {phone} | Tunis", NAME)
-    assert not any(character.isdigit() for character in result.text)
-    assert result.text.endswith("| Tunis")
+    result = anonymize(f"Student\n{phone}\nDocker", NAME)
+    assert result.text == "Student\n[CONTACT LINE]\nDocker"
     assert result.removed["phone numbers"] == 1
 
 
@@ -72,10 +71,15 @@ def test_removes_contact_and_personal_lines():
     )
     result = anonymize(text, NAME)
     assert result.text == (
-        "[EMAIL]\n[LINK] | [LINK] | [LINK] | [LINK] | [LINK]\n"
+        "[CONTACT LINE]\n[LINK] | [LINK] | [LINK] | [LINK] | [LINK]\n"
         "[PERSONAL DETAIL]\n[PERSONAL DETAIL]\nDocker"
     )
     assert result.removed["links"] == 5
+
+
+def test_removes_the_city_from_the_contact_line():
+    text = "Cloud student\nTunis, Tunisia | +216 22 345 678 | z@example.com\nDocker"
+    assert anonymize(text, NAME).text == "Cloud student\n[CONTACT LINE]\nDocker"
 
 
 def test_needs_the_name():

@@ -16,11 +16,11 @@ A Python program that finds Cloud and DevOps internships that fit your CV. It re
   <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. JSearch finds offers, duplicates are removed and a filter keeps the internships. The matching compares them with the profile and writes a report." src="docs/images/architecture-light.svg">
 </picture>
 
-1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address and date of birth.
+1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line.
 2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
 3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each role in each country, with the local word for "internship".
 4. **Filter:** the job title decides first, so an internship that mentions "the engineering manager" is kept, and a job in an "international" company that asks for 5 years of experience is not.
-5. **Matching:** an exact word search counts the skills shared with each offer ("Java" doesn't match "JavaScript"). Gemini then reads the 20 best ones and gives each a score from 0 to 100, a reason and the missing skills.
+5. **Matching:** offers with the right job title come first, then those that share the most skills with the CV ("Java" doesn't match "JavaScript"). Gemini reads the first 20 and gives each a score from 0 to 100, a reason and the missing skills.
 
 The result is a web page, sorted by score. This example uses invented offers:
 
@@ -76,6 +76,6 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 
 ## Limitations
 
-- Personal details are found with rules, so an unusual format can be missed. Read `data/anonymized_cv.txt` before the first run.
+- Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read `data/anonymized_cv.txt` before the first run.
 - School and company names stay in the text, because they are part of the profile.
 - The scores come from an AI model and can change a little between runs. Read the offer before you apply.

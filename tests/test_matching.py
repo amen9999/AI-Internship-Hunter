@@ -56,6 +56,13 @@ def matches():
     return match_skills(CandidateProfile(technical_skills=skills), offers)
 
 
+def test_the_right_job_title_comes_before_the_skills():
+    skills = [Skill(name="Docker", category="", evidence="")]
+    offers = [Offer(title="Web intern", description="Docker"), Offer(title="DevOps & Cloud intern")]
+    result = match_skills(CandidateProfile(technical_skills=skills), offers)
+    assert [match.offer.title for match in result] == ["DevOps & Cloud intern", "Web intern"]
+
+
 def answer(monkeypatch, *assessments):
     result = Assessments(
         assessments=[

@@ -25,7 +25,7 @@ INTERNSHIP = _words(
     r"internships?",
     r"trainees?",
     r"traineeships?",
-    r"co-?op",
+    r"co-?ops?",
     r"placement (?:year|student)",
     r"stages?",
     r"stagiaires?",
@@ -34,6 +34,10 @@ INTERNSHIP = _words(
     r"alternante?s?",
     r"apprenti(?:e|s|es|ssage)?",
     r"apprentices?(?:hip)?",
+    r"praktikum",
+    r"praktikant(?:in)?",
+    r"werkstudent(?:in)?",
+    r"working student",
     r"practicas",
     r"becari[oa]s?",
     r"tirocini[oi]?",
@@ -42,7 +46,9 @@ INTERNSHIP = _words(
     r"stagiair",
 )
 FIRST_JOB = _words(r"junior", r"jr", r"graduate", r"entry[ -]level", r"debutante?")
-SENIOR = _words(
+NOT_FOR_STUDENTS = _words(
+    r"cdi",
+    r"permanent",
     r"senior",
     r"sr",
     r"lead",
@@ -90,7 +96,7 @@ def is_internship(offer: Offer) -> bool:
         return False
     if INTERNSHIP.search(title):
         return True
-    if SENIOR.search(title) or required_years(description) > MAX_YEARS:
+    if NOT_FOR_STUDENTS.search(title) or required_years(description) > MAX_YEARS:
         return False
     return bool(
         FIRST_JOB.search(title)

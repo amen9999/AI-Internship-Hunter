@@ -24,6 +24,10 @@ LABELLED_LINE = re.compile(
     re.MULTILINE,
 )
 
+# The line with the email or the phone number often has the city too.
+# A longer line is probably a whole paragraph, so it is kept
+CONTACT_LINE = re.compile(r"^(?=[^\n]*\[(?:EMAIL|PHONE)\])[^\n]{1,200}$", re.MULTILINE)
+
 SEPARATOR = r"[ \t\u00a0\u202f.()/\-\u2010-\u2015]"
 NUMBER = re.compile(rf"(?<![\w+])(?:\+[ ]?)?\(?\d(?:{SEPARATOR}*\d){{7,}}(?!\w)")
 DATES = re.compile(
@@ -51,6 +55,7 @@ def anonymize(text: str, candidate_name: str) -> AnonymizedCV:
     text, removed["personal lines"] = _remove(text, LABELLED_LINE, "[PERSONAL DETAIL]")
     text, removed["phone numbers"] = _remove_phone_numbers(text)
     text, removed["names"] = _remove(text, _name_pattern(words), "[NAME]")
+    text, removed["contact lines"] = CONTACT_LINE.subn("[CONTACT LINE]", text)
     return AnonymizedCV(text, removed)
 
 

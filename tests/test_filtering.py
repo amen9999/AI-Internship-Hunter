@@ -15,6 +15,8 @@ from internship_hunter.text import fold
         ("STAGIAIRE Ingénieur Cloud", "Expérience : 5 ans d'expérience dans l'équipe"),
         ("Alternant(e) DevOps", ""),
         ("Beca en prácticas DevOps", ""),
+        ("Cloud Co-Ops, Summer 2027", ""),
+        ("Praktikant (m/w/d) DevOps", ""),
         ("Junior Cloud Engineer", "0-1 year of experience."),
         ("Graduate DevOps Engineer", ""),
         ("Cloud Engineer", "Stage de fin d'études de 6 mois."),
@@ -34,6 +36,7 @@ def test_keeps_offers_for_students(title, description):
         ("Junior DevOps Engineer", "At least 3 years of experience."),
         ("Lead Cloud Engineer", "Entry level salary."),
         ("DevOps Engineer", "At this stage we need help with Docker."),
+        ("Example Cloud - DevOps - CDI Paris", "Stage de fin d'études accepté comme expérience."),
         ("International Cloud Engineer", ""),
     ],
 )
