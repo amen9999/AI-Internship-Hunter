@@ -39,6 +39,8 @@ DATES = re.compile(
 
 @dataclass
 class AnonymizedCV:
+    """The text has the same number of lines as the original, so they can be compared."""
+
     text: str
     removed: dict[str, int] = field(default_factory=dict)
 
@@ -62,7 +64,7 @@ def anonymize(text: str, candidate_name: str) -> AnonymizedCV:
 def _name_pattern(words: list[str]) -> re.Pattern:
     """Match any words of the name, alone, joined ("JaneDoe") or spaced out ("J A N E")."""
     spaced = "|".join(" ?".join(word) for word in sorted(words, key=len, reverse=True))
-    return re.compile(rf"(?<![^\W\d_])(?:{spaced})(?:[\s.\-]*(?:{spaced}))*(?![^\W\d_])")
+    return re.compile(rf"(?<![^\W\d_])(?:{spaced})(?:[ \t\u00a0.\-]*(?:{spaced}))*(?![^\W\d_])")
 
 
 def _remove(text: str, pattern: re.Pattern, label: str) -> tuple[str, int]:

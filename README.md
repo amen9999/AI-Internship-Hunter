@@ -30,6 +30,15 @@ In the dashboard you sort the offers: interested, applied, or not for you. The a
 
 ![The dashboard: offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
 
+## CV and cover letter
+
+For each offer, the app can prepare two Word drafts:
+
+- **CV:** the same words as your CV, in a simple layout. The points that match the offer come first, and its skills are in bold. Gemini only gives the line numbers of each section, so it can't add or change a word.
+- **Cover letter:** the app chooses the lines of your CV that fit the offer, and Gemini turns each one into a sentence. Rules check the names, numbers and claims such as a degree, then a second request compares each sentence with its CV line only. A sentence that fails is written again. The app writes the rest itself, such as the greeting and the skills shared with the offer.
+
+You can correct the letter in the dashboard. Your name is added on your computer, and never sent to Gemini.
+
 ## Run it
 
 You need Python 3.11 or newer, a [Gemini API key](https://aistudio.google.com/apikey) and a [JSearch key](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) from RapidAPI.
@@ -83,4 +92,6 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 - School and company names stay in the text, because they are part of the profile.
 - Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch.
 - Some sites block the check, so an offer can still be closed. The dashboard shows which offers could not be checked.
+- The checks of the letter are strict but not perfect. Read and correct every line before you send it.
+- The CV draft is in the language of your CV and doesn't copy its design. A PDF with several columns can come out in the wrong order.
 - The scores come from an AI model and can change a little between runs. Read the offer before you apply.

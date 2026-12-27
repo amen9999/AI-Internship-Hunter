@@ -6,7 +6,7 @@ from internship_hunter import gemini
 from internship_hunter.errors import HunterError
 from internship_hunter.matching import Answer, Answers, assess, has_skill, relevance
 from internship_hunter.offers import Offer
-from internship_hunter.profile import CandidateProfile, Skill
+from internship_hunter.profile import CandidateProfile, Skill, add_known_technologies
 from internship_hunter.store import SavedOffer
 
 DAY = date(2026, 12, 1)
@@ -43,6 +43,11 @@ def test_finds_skills(skill, text):
 )
 def test_does_not_find_skills_inside_other_words(skill, text):
     assert not has_skill(skill, text)
+
+
+def test_adds_the_technologies_that_gemini_missed():
+    profile = add_known_technologies(PROFILE, "Docker, pipelines CI/CD, chef de projet")
+    assert [skill.name for skill in profile.technical_skills] == ["Docker", "CI/CD"]
 
 
 def test_the_right_job_title_comes_before_the_skills():

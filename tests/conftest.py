@@ -6,8 +6,10 @@ import pytest
 from docx import Document
 
 from internship_hunter import config, gemini, pipeline, sources
+from internship_hunter.letter import FactSentence, LetterAnswer, Verdict, Verdicts
 from internship_hunter.matching import Answer, Answers
 from internship_hunter.offers import Offer
+from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer
 from internship_hunter.page import Page
 from internship_hunter.profile import CandidateProfile, Skill
 
@@ -16,8 +18,9 @@ from internship_hunter.profile import CandidateProfile, Skill
 def project(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "load_settings", lambda: None)
     monkeypatch.setattr(config, "CV_FOLDER", tmp_path / "cv")
-    for name in ("ANONYMIZED_CV_FILE", "PROFILE_FILE", "DATABASE_FILE"):
+    for name in ("ANONYMIZED_CV_FILE", "PROFILE_FILE", "DATABASE_FILE", "OUTLINE_FILE"):
         monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
+    monkeypatch.setattr(config, "DRAFTS_FOLDER", tmp_path / "generated")
     monkeypatch.setenv("CANDIDATE_NAME", "Zoé Karoui")
     monkeypatch.setenv("JSEARCH_API_KEY", "fake")
     (tmp_path / "cv").mkdir()
@@ -47,11 +50,25 @@ def prompts(monkeypatch):
     """What was sent to Gemini. Offers get 90, 80, 70... in the order of the prompt."""
     sent = []
 
-    def ask(prompt, answer_type):
+    def ask(prompt, answer_type, model=None):
         sent.append(prompt)
         if answer_type is CandidateProfile:
             skill = Skill(name="Docker", category="tool", evidence="table")
             return CandidateProfile(technical_skills=[skill])
+        if answer_type is OutlineAnswer:
+            entries = [EntryAnswer(first_line=2, points=[])]
+            section = SectionAnswer(title_line=1, kind="projects", entries=entries)
+            return OutlineAnswer(sections=[section])
+        if answer_type is LetterAnswer:
+            return LetterAnswer(
+                language="en",
+                same_language_as_cv=True,
+                job_title="Intern",
+                main_task="",
+                sentences=[FactSentence(fact=0, text="I use Docker.")],
+            )
+        if answer_type is Verdicts:
+            return Verdicts(verdicts=[Verdict(number=0, unproven_parts=[])])
         pages = json.loads(prompt.split("PAGES:\n")[1])
         return Answers(
             offers=[
