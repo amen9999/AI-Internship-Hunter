@@ -1,7 +1,17 @@
 import pytest
 
-from internship_hunter.letter import LetterAnswer, Sentence, check_letter, problem
+from internship_hunter import gemini
+from internship_hunter.letter import (
+    LetterAnswer,
+    Sentence,
+    Verdict,
+    Verdicts,
+    _entry_texts,
+    check_letter,
+    problem,
+)
 from internship_hunter.offers import Offer
+from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer, build_outline
 
 CV = """[NAME]
 Engineering student, 4th year
@@ -13,7 +23,27 @@ OFFER = Offer(
     company="Example Cloud",
     description="You will build pipelines with GitLab and Rust.\nOur team runs 40 services.",
 )
+OUTLINE = build_outline(
+    OutlineAnswer(
+        sections=[
+            SectionAnswer(
+                title_line=1,
+                kind="projects",
+                entries=[
+                    EntryAnswer(first_line=2, points=[]),
+                    EntryAnswer(first_line=4, points=[]),
+                ],
+            )
+        ]
+    ),
+    5,
+)
 KUBERNETES = "Deployed an app on Kubernetes with Helm and ArgoCD"
+
+
+def check(kind, text, *quotes):
+    sentence = Sentence(text=text, kind=kind, quotes=[quote for quote in quotes if quote])
+    return problem(sentence, CV, _entry_texts(CV, OUTLINE), OFFER)
 
 
 @pytest.mark.parametrize(
@@ -31,7 +61,7 @@ KUBERNETES = "Deployed an app on Kubernetes with Helm and ArgoCD"
     ],
 )
 def test_keeps_sentences_with_a_proof(kind, text, quote):
-    assert problem(Sentence(text=text, kind=kind, quote=quote), CV, OFFER) is None
+    assert check(kind, text, quote) is None
 
 
 @pytest.mark.parametrize(
@@ -47,6 +77,10 @@ def test_keeps_sentences_with_a_proof(kind, text, quote):
         ("cv", "I speak fluent English.", "Languages: French, English (B2)"),
         ("cv", "I use Kubernetes in production.", KUBERNETES),
         ("cv", "I like computers.", ""),
+        ("cv", "I deployed an app with ansible.", KUBERNETES),
+        ("cv", "I speak perfect english.", KUBERNETES),
+        ("cv", "I deployed an app and cut costs in half.", KUBERNETES),
+        ("wish", "Je suis à l'aise en anglais.", ""),
         ("offer", "I know GitLab and Rust.", "build pipelines with GitLab and Rust"),
         ("offer", "Your team runs 50 services.", "Our team runs 40 services"),
         ("cv", "I deployed an app on AWS.", KUBERNETES),
@@ -57,14 +91,47 @@ def test_keeps_sentences_with_a_proof(kind, text, quote):
     ],
 )
 def test_refuses_sentences_without_a_proof(kind, text, quote):
-    assert problem(Sentence(text=text, kind=kind, quote=quote), CV, OFFER)
+    assert check(kind, text, quote)
 
 
-def test_shows_what_was_left_out():
-    good = Sentence(text="I deployed an app with Helm.", kind="cv", quote=KUBERNETES)
-    bad = Sentence(text="I know Rust.", kind="cv", quote=KUBERNETES)
-    letter = check_letter(LetterAnswer(paragraphs=[[good, bad], [bad]]), CV, OFFER)
-    assert letter.text() == "I deployed an app with Helm."
-    assert [(s.text, s.reason) for s in letter.left_out] == [
-        ("I know Rust.", "Not in the proof: Rust.")
-    ] * 2
+def test_two_proofs_must_come_from_the_same_entry():
+    title, point = "Internship at Example Web", "2 months: Docker images"
+    text = "I built Docker images during my internship at Example Web."
+    assert check("cv", text, title, point) is None
+    assert check("cv", text, title, KUBERNETES)
+
+
+def test_the_second_check_refuses_what_the_rules_miss(monkeypatch):
+    good = Sentence(text="I deployed an app with Helm.", kind="cv", quotes=[KUBERNETES])
+    rule = Sentence(text="I know Rust.", kind="cv", quotes=[KUBERNETES])
+    bank = Sentence(text="I deployed an app for a bank.", kind="cv", quotes=[KUBERNETES])
+    forgotten = Sentence(text="Thank you.", kind="wish")
+    prompts = []
+
+    def ask(prompt, kind):
+        prompts.append(prompt)
+        return Verdicts(
+            verdicts=[
+                Verdict(number=0, unproven_parts=[]),
+                Verdict(number=1, unproven_parts=[]),
+                Verdict(number=2, unproven_parts=["for a bank"]),
+            ]
+        )
+
+    monkeypatch.setattr(gemini, "ask", ask)
+    answer = LetterAnswer(
+        language="en", job_title="Senior Boss", paragraphs=[[good, rule], [bank, forgotten]]
+    )
+    letter = check_letter(answer, CV, OUTLINE, OFFER)
+    assert "Rust" not in prompts[0]
+    assert letter.text().split("\n\n") == [
+        "Dear hiring team,",
+        "I am writing to apply for the “DevOps Intern AWS” position at Example Cloud.",
+        "I deployed an app with Helm.",
+        "Kind regards,",
+    ]
+    assert [sentence.reason for sentence in letter.left_out] == [
+        "Not in the proof: Rust.",
+        "Not proven: for a bank.",
+        "Not proven: it was not checked.",
+    ]

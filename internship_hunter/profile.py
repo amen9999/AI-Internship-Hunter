@@ -3,6 +3,7 @@
 from pydantic import BaseModel, Field
 
 from internship_hunter import gemini
+from internship_hunter.technologies import TECHNOLOGIES
 
 
 class Education(BaseModel):
@@ -58,4 +59,19 @@ CV CONTENT:
 
 
 def analyze_cv(anonymized_cv: str) -> CandidateProfile:
-    return gemini.ask(PROMPT + anonymized_cv, CandidateProfile)
+    return add_known_technologies(
+        gemini.ask(PROMPT + anonymized_cv, CandidateProfile), anonymized_cv
+    )
+
+
+def add_known_technologies(profile: CandidateProfile, anonymized_cv: str) -> CandidateProfile:
+    """Add the technologies that are written in the CV and that Gemini missed."""
+    # Imported here because matching.py needs the profile
+    from internship_hunter.matching import has_skill
+
+    names = "\n".join(skill.name for skill in profile.technical_skills)
+    missed = [t for t in TECHNOLOGIES if has_skill(t, anonymized_cv) and not has_skill(t, names)]
+    skills = [
+        Skill(name=name, category="technology", evidence="Named in the CV") for name in missed
+    ]
+    return profile.model_copy(update={"technical_skills": [*profile.technical_skills, *skills]})

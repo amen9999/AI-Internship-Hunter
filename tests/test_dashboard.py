@@ -60,11 +60,11 @@ def test_prepares_a_cv_and_a_letter(project, prompts):
 
     app = open_dashboard()
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
-    button(app, "Prepare the CV").click().run()
+    button(app, "Prepare a version for this offer").click().run()
     button(app, "Write a letter").click().run()
     assert not app.exception
     assert not app.error
-    assert app.text_area[0].value == "I am a student."
+    assert "I am a student." in app.text_area[0].value
     assert any("NASA" in block.value for block in app.markdown)
     for prompt in prompts:
         assert "karoui" not in prompt.lower()

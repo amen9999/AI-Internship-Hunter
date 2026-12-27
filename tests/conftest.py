@@ -6,7 +6,7 @@ import pytest
 from docx import Document
 
 from internship_hunter import config, gemini, pipeline, sources
-from internship_hunter.letter import LetterAnswer, Sentence
+from internship_hunter.letter import LetterAnswer, Sentence, Verdict, Verdicts
 from internship_hunter.matching import Answer, Answers
 from internship_hunter.offers import Offer
 from internship_hunter.outline import OutlineAnswer, SectionAnswer
@@ -58,9 +58,11 @@ def prompts(monkeypatch):
         if answer_type is OutlineAnswer:
             return OutlineAnswer(sections=[SectionAnswer(title_line=2, kind="skills", entries=[])])
         if answer_type is LetterAnswer:
-            good = Sentence(text="I am a student.", kind="cv", quote="[NAME] - Student")
-            bad = Sentence(text="I worked at NASA.", kind="cv", quote="[NAME] - Student")
-            return LetterAnswer(paragraphs=[[good, bad]])
+            good = Sentence(text="I am a student.", kind="cv", quotes=["[NAME] - Student"])
+            bad = Sentence(text="I worked at NASA.", kind="cv", quotes=["[NAME] - Student"])
+            return LetterAnswer(language="en", job_title="Intern", paragraphs=[[good, bad]])
+        if answer_type is Verdicts:
+            return Verdicts(verdicts=[Verdict(number=0, unproven_parts=[])])
         pages = json.loads(prompt.split("PAGES:\n")[1])
         return Answers(
             offers=[

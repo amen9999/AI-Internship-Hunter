@@ -42,8 +42,12 @@ def prepare_cv() -> AnonymizedCV:
     return result
 
 
+# Change it when the profile is made in a new way, so that old profiles are made again
+PROFILE_VERSION = "2"
+
+
 def cv_id(anonymized: str) -> str:
-    return hashlib.sha256(anonymized.encode()).hexdigest()[:16]
+    return hashlib.sha256((PROFILE_VERSION + anonymized).encode()).hexdigest()[:16]
 
 
 def saved_profile() -> SavedProfile | None:

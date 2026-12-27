@@ -10,19 +10,25 @@ from io import BytesIO
 from pathlib import Path
 
 from docx import Document
+from docx.enum.text import WD_TAB_ALIGNMENT
 from docx.shared import Cm, Pt
 from pydantic import BaseModel, ValidationError
 
 from internship_hunter import config
 from internship_hunter.cv_reader import find_cv, read_cv
+from internship_hunter.deadlines import MONTHS
 from internship_hunter.errors import HunterError
 from internship_hunter.letter import Letter, write_letter
-from internship_hunter.matching import has_skill, matched_skills
-from internship_hunter.outline import Lines, Outline, read_outline
+from internship_hunter.matching import matched_skills, skill_places
+from internship_hunter.outline import Outline, read_outline
 from internship_hunter.pipeline import cv_id, saved_profile
 from internship_hunter.privacy import anonymize
 from internship_hunter.store import SavedOffer
 from internship_hunter.tailored_cv import join_lines, reorder
+from internship_hunter.text import fold
+
+# The contact details are at the top of a CV
+HEADER_LINES = 12
 
 
 class SavedOutline(BaseModel):
@@ -62,21 +68,19 @@ def _outline(anonymized: str) -> Outline:
 
 def tailored_cv(saved: SavedOffer) -> bytes:
     lines, anonymized = _read_original()
-    profile = saved_profile()
-    if profile is None:
-        raise HunterError("Your profile is missing. Click Find new offers first.")
-    skills = matched_skills(profile.profile, saved.offer)
+    skills = _shared_skills(saved)
     return cv_to_word(reorder(_outline(anonymized), lines, skills), lines, skills)
 
 
+def _shared_skills(saved: SavedOffer) -> list[str]:
+    profile = saved_profile()
+    if profile is None:
+        raise HunterError("Your profile is missing. Click Find new offers first.")
+    return matched_skills(profile.profile, saved.offer)
+
+
 def cv_to_word(outline: Outline, lines: list[str], skills: list[str]) -> bytes:
-    document = _new_document()
-
-    def add(group: Lines, style: str | None = None) -> None:
-        text = join_lines(group, lines)
-        if text:
-            _add_with_skills(document.add_paragraph(style=style), text, skills)
-
+    document = _new_document(size=10, margin=1.5)
     if outline.header:
         header = [line for line in lines[: outline.header.last + 1] if line.strip()]
         for position, line in enumerate(header):
@@ -84,16 +88,53 @@ def cv_to_word(outline: Outline, lines: list[str], skills: list[str]) -> bytes:
     for section in outline.sections:
         document.add_heading(join_lines(section.title, lines), level=1)
         for entry in section.entries:
-            add(entry.title)
+            _add_entry_title(document, join_lines(entry.title, lines), bool(entry.points), skills)
             for point in entry.points:
-                add(point, "List Bullet")
+                paragraph = document.add_paragraph(style="List Bullet")
+                _add_with_label(paragraph, join_lines(point, lines), skills)
     return _to_bytes(document)
 
 
-def _add_with_skills(paragraph, text: str, skills: list[str]) -> None:
-    """Write the text as it is, with the skills of the offer in bold."""
-    for piece in re.split(r"(\s+)", text):
-        paragraph.add_run(piece).bold = any(has_skill(skill, piece) for skill in skills) or None
+# "June 2026 - August 2026", "06/2026" or "2024 - present" at the end of a title
+_MONTH = rf"(?:(?:{'|'.join(name for names in MONTHS for name in names)})[a-z]*\.? |\d{{1,2}}/)?"
+_YEAR = rf"{_MONTH}(?:19|20)\d{{2}}"
+_NOW = r"present|now|today|en cours|aujourd.hui"
+DATES_AT_END = re.compile(
+    rf"[\s|,(–—-]+((?:{_MONTH[:-1]}\s*[-–—]\s*)?{_YEAR}(?:\s*(?:[-–—]|to|a)\s*(?:{_YEAR}|{_NOW}))?)\)?$"
+)
+
+
+def _add_entry_title(document, title: str, has_points: bool, skills: list[str]) -> None:
+    """A job or project: its title in bold, and its dates on the right."""
+    if not title:
+        return
+    paragraph = document.add_paragraph()
+    dates = DATES_AT_END.search(fold(title))
+    if not has_points and not dates:
+        _add_with_label(paragraph, title, skills)
+        return
+    paragraph.paragraph_format.keep_with_next = has_points
+    paragraph.add_run(title[: dates.start()] if dates else title).bold = True
+    if dates:
+        section = document.sections[0]
+        width = section.page_width - section.left_margin - section.right_margin
+        paragraph.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
+        paragraph.add_run("\t" + title[dates.start(1) : dates.end(1)])
+
+
+def _add_with_label(paragraph, text: str, skills: list[str]) -> None:
+    """Write the text as it is, with a label such as "Tools:" and the offer's skills in bold."""
+    label = re.match(r"[^:.]{2,40}:", text)
+    places = [label.span()] if label else []
+    places += [place for skill in skills for place in skill_places(skill, text)]
+    position = 0
+    for start, end in sorted(places, key=lambda place: (place[0], -place[1])):
+        start = max(start, position)
+        if start < end:
+            paragraph.add_run(text[position:start])
+            paragraph.add_run(text[start:end]).bold = True
+            position = end
+    paragraph.add_run(text[position:])
 
 
 def saved_draft(saved: SavedOffer) -> Draft | None:
@@ -105,7 +146,7 @@ def saved_draft(saved: SavedOffer) -> Draft | None:
 
 def draft_letter(saved: SavedOffer) -> Draft:
     _, anonymized = _read_original()
-    letter = write_letter(anonymized, saved.offer)
+    letter = write_letter(anonymized, _outline(anonymized), saved.offer, _shared_skills(saved))
     draft = Draft(cv_id=cv_id(anonymized), letter=letter, text=letter.text())
     save_draft(saved, draft)
     return draft
@@ -115,27 +156,45 @@ def save_draft(saved: SavedOffer, draft: Draft) -> None:
     _save(_draft_file(saved), draft.model_dump_json(indent=2))
 
 
-def letter_to_word(text: str, offer_title: str, today: date | None = None) -> bytes:
+def contact_lines() -> list[str]:
+    """The lines of the real CV with the email, the phone number or a link."""
+    lines, anonymized = _read_original()
+    marks = ("[CONTACT LINE]", "[EMAIL]", "[PHONE]", "[LINK]")
+    pairs = zip(lines[:HEADER_LINES], anonymized.split("\n"), strict=False)
+    return [line.strip() for line, hidden in pairs if any(mark in hidden for mark in marks)]
+
+
+def letter_to_word(text: str, job_title: str, today: date | None = None) -> bytes:
     name = config.required_setting("CANDIDATE_NAME")
-    document = _new_document()
-    for line in (name, f"{today or date.today():%d/%m/%Y}"):
+    document = _new_document(size=11, margin=2.2)
+    document.add_paragraph().add_run(name).bold = True
+    for line in contact_lines():
         document.add_paragraph(line)
-    document.add_paragraph().add_run(offer_title).bold = True
+    document.add_paragraph(f"{today or date.today():%d/%m/%Y}")
+    document.add_paragraph().add_run(job_title).bold = True
     for paragraph in re.split(r"\n\s*\n", text.strip()):
-        document.add_paragraph(paragraph.strip())
+        document.add_paragraph(paragraph.strip()).paragraph_format.space_after = Pt(9)
     document.add_paragraph(name)
     return _to_bytes(document)
 
 
-def _new_document():
+def _new_document(size: float, margin: float):
     document = Document()
-    document.styles["Normal"].font.name = "Calibri"
-    document.styles["Normal"].font.size = Pt(11)
-    document.styles["Normal"].paragraph_format.space_after = Pt(4)
-    document.styles["Title"].font.size = Pt(22)
+    styles = document.styles
+    styles["Normal"].font.name = "Calibri"
+    styles["Normal"].font.size = Pt(size)
+    for name in ("Normal", "List Bullet"):
+        styles[name].paragraph_format.space_after = Pt(1.5)
+        styles[name].paragraph_format.line_spacing = 1.0
+    styles["Title"].font.size = Pt(20)
+    styles["Title"].paragraph_format.space_after = Pt(4)
+    styles["Heading 1"].font.size = Pt(12)
+    styles["Heading 1"].paragraph_format.space_before = Pt(7)
+    styles["Heading 1"].paragraph_format.space_after = Pt(2)
     for section in document.sections:
-        section.left_margin = section.right_margin = Cm(2)
-        section.top_margin = section.bottom_margin = Cm(1.8)
+        section.page_width, section.page_height = Cm(21), Cm(29.7)
+        section.left_margin = section.right_margin = Cm(margin)
+        section.top_margin = section.bottom_margin = Cm(margin)
     return document
 
 

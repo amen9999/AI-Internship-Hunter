@@ -1,3 +1,4 @@
+from datetime import date
 from io import BytesIO
 
 import pytest
@@ -57,18 +58,69 @@ def test_the_cv_has_the_same_words_in_a_better_order():
         "Karoui",
         "zoe@example.com",
         "EXPERIENCE",
-        "Web intern, 2026",
+        "Web intern\t2026",
         "Built Docker images with Terraform",
         "Wrote pages",
         # A job stays in its place, even when it doesn't match
-        "Shop assistant, 2025",
+        "Shop assistant\t2025",
         "PROJECTS",
         "Cloud platform",
         "Docker and AWS",
         "Game in Java",
     ]
     bold = [r.text for p in Document(BytesIO(word)).paragraphs for r in p.runs if r.bold]
-    assert bold == ["Docker", "Terraform", "Docker", "AWS"]
+    assert bold == [
+        "Web intern",
+        "Docker",
+        "Terraform",
+        "Shop assistant",
+        "Cloud platform",
+        "Docker",
+        "AWS",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("title", "result"),
+    [
+        (
+            "Stage DevOps - Example juin 2026 – août 2026",
+            "Stage DevOps - Example\tjuin 2026 – août 2026",
+        ),
+        ("Intern | 06/2026 - 08/2026", "Intern\t06/2026 - 08/2026"),
+        ("Engineering degree (2023 - present)", "Engineering degree\t2023 - present"),
+        ("Stage juillet - août 2026", "Stage\tjuillet - août 2026"),
+        ("Hackathon 2026 winner", "Hackathon 2026 winner"),
+    ],
+)
+def test_puts_the_dates_on_the_right(title, result):
+    document = Document()
+    documents._add_entry_title(document, title, True, [])
+    assert document.paragraphs[0].text == result
+
+
+def test_bold_covers_the_whole_name_and_the_label():
+    document = Document()
+    text = "Outils : GitHub Actions, Docker et Kubernetes."
+    documents._add_with_label(
+        document.add_paragraph(), text, ["GitHub Actions", "GitHub", "Docker"]
+    )
+    paragraph = document.paragraphs[0]
+    assert paragraph.text == text
+    assert [r.text for r in paragraph.runs if r.bold] == ["Outils :", "GitHub Actions", "Docker"]
+
+
+def test_the_letter_has_the_contact_details(project):
+    word = documents.letter_to_word("Hello\n\nKind regards,", "DevOps Intern", date(2026, 12, 1))
+    assert paragraphs(word) == [
+        "Zoé Karoui",
+        "+33 6 12 34 56 78",
+        "01/12/2026",
+        "DevOps Intern",
+        "Hello",
+        "Kind regards,",
+        "Zoé Karoui",
+    ]
 
 
 @pytest.mark.parametrize("lines", [(3, 3), (5, 4), (3, 99), (-1, 4)])

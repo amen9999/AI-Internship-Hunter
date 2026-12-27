@@ -61,20 +61,25 @@ class Answers(BaseModel):
 
 def has_skill(skill: str, text: str) -> bool:
     """Look for a skill as a whole word, so that "Java" is not found in "JavaScript"."""
+    return bool(skill_places(skill, text))
+
+
+def skill_places(skill: str, text: str) -> list[tuple[int, int]]:
+    """Where the skill is written in the text, under any of its names."""
     # "AWS (EC2, S3)" is searched as "AWS"
     skill = fold(re.sub(r"\(.*?\)", "", skill)).strip()
     if not skill:
-        return False
+        return []
     names = next((group for group in SAME_SKILL if skill in group), {skill})
-    return any(_find(name, text) for name in names)
+    return sorted(match.span() for name in names for match in _find(name, text))
 
 
-def _find(name: str, text: str) -> bool:
+def _find(name: str, text: str) -> list[re.Match]:
     if len(name) <= 2 and name.isalpha():
         # "Go", "R" or "JS" must be written with a capital, because "go" is also a common word
         pattern = rf"(?<![\w.])(?:{name.title()}|{name.upper()})(?![\w+#\-])"
-        return re.search(pattern, text) is not None
-    return re.search(rf"(?<![\w.]){re.escape(name)}(?![\w+#])", fold(text)) is not None
+        return list(re.finditer(pattern, text))
+    return list(re.finditer(rf"(?<![\w.]){re.escape(name)}(?![\w+#])", fold(text)))
 
 
 def matched_skills(profile: CandidateProfile, offer: Offer) -> list[str]:
