@@ -1,6 +1,6 @@
 # AI Job Hunter
 
-[![CI](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml)
+[![CI](https://github.com/amen9999/ai-job-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-job-hunter/actions/workflows/ci.yml)
 
 A Python app that finds the jobs or internships that fit your CV, in any field. You choose the job titles and countries. The app removes your personal details from the CV, searches the offers, and lets Gemini score them and explain each score.
 
@@ -46,8 +46,8 @@ You need Python 3.11 or newer, a [Gemini API key](https://aistudio.google.com/ap
 **1. Install:**
 
 ```bash
-git clone https://github.com/amen9999/ai-internship-hunter.git
-cd ai-internship-hunter
+git clone https://github.com/amen9999/ai-job-hunter.git
+cd ai-job-hunter
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
