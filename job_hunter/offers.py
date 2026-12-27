@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from pydantic import BaseModel
 
-from internship_hunter.text import fold
+from job_hunter.text import fold
 
 
 class Offer(BaseModel):

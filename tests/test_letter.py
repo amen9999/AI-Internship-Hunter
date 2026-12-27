@@ -1,9 +1,9 @@
 import pytest
 
-from internship_hunter import gemini
-from internship_hunter.errors import HunterError
-from internship_hunter.facts import Availability, Fact, choose_facts, find_availability
-from internship_hunter.letter import (
+from job_hunter import gemini
+from job_hunter.errors import HunterError
+from job_hunter.facts import Availability, Fact, choose_facts, find_availability
+from job_hunter.letter import (
     FactSentence,
     LetterAnswer,
     Rewritten,
@@ -12,8 +12,8 @@ from internship_hunter.letter import (
     problem,
     write_letter,
 )
-from internship_hunter.offers import Offer
-from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer, build_outline
+from job_hunter.offers import Offer
+from job_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer, build_outline
 
 KUBERNETES = "Deployed an app on Kubernetes with Helm and ArgoCD"
 OFFER = Offer(
@@ -47,7 +47,7 @@ def test_dates_can_be_translated_but_not_shortened():
     assert problem("I built Docker images at Example in August 2025.", proof)
 
 
-def test_the_best_internship_is_always_used():
+def test_the_best_job_is_always_used():
     cv = "PROJECTS\nPlatform\nDocker\nKubernetes\nEXPERIENCE\nCloud internship\nWrote scripts"
     sections = [
         SectionAnswer(

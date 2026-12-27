@@ -3,7 +3,7 @@
 import re
 from datetime import date
 
-from internship_hunter.text import fold
+from job_hunter.text import fold
 
 # How each month starts in English, French, Spanish, Italian, Dutch and German
 MONTHS = [

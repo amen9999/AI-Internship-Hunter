@@ -1,4 +1,4 @@
-"""Opens the page of an offer to see if students can still apply."""
+"""Opens the page of an offer to see if it is still open."""
 
 import ipaddress
 import json
@@ -11,13 +11,13 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from lxml import etree, html
 
-from internship_hunter.text import fold
+from job_hunter.text import fold
 
 MAX_SIZE = 3_000_000
 MAX_REDIRECTS = 6
 # A shorter page is not an offer: it is an error, or it needs a real browser
 MIN_TEXT = 300
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; internship-hunter)"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; job-hunter)"}
 
 CLOSED = re.compile(
     r"n.accepte plus (?:de |les )?candidatures|(?:offre|annonce|poste) (?:est )?"

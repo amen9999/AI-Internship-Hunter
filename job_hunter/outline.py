@@ -9,8 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from internship_hunter import gemini
-from internship_hunter.errors import HunterError
+from job_hunter import gemini
+from job_hunter.errors import HunterError
 
 
 class EntryAnswer(BaseModel):

@@ -3,8 +3,8 @@
 import re
 from dataclasses import dataclass, field
 
-from internship_hunter.errors import HunterError
-from internship_hunter.text import fold
+from job_hunter.errors import HunterError
+from job_hunter.text import fold
 
 EMAIL = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
 

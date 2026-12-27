@@ -4,7 +4,7 @@ import pytest
 import requests
 from lxml import html
 
-from internship_hunter.page import open_page, read_page
+from job_hunter.page import open_page, read_page
 
 DAY = date(2026, 12, 1)
 LONG_TEXT = "Stage à Paris. " * 30

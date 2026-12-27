@@ -1,8 +1,8 @@
-# AI Internship Hunter
+# AI Job Hunter
 
-[![CI](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml)
+[![CI](https://github.com/amen9999/ai-job-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-job-hunter/actions/workflows/ci.yml)
 
-A Python app that finds Cloud and DevOps internships that fit your CV. It removes your personal details from the CV, searches job offers in 11 countries, keeps the internships, and lets Gemini score them and explain each score.
+A Python app that finds the jobs or internships that fit your CV, in any field. You choose the job titles and countries. The app removes your personal details from the CV, searches the offers, and lets Gemini score them and explain each score.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
@@ -15,20 +15,20 @@ A Python app that finds Cloud and DevOps internships that fit your CV. It remove
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the internships and a database saves them. The matching compares them with the profile and the dashboard shows the result." src="docs/images/architecture-light.svg">
+  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the right kind of job and a database saves them. The matching compares them with the profile and the dashboard shows the result." src="docs/images/architecture-light.svg">
 </picture>
 
 1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line.
 2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
-3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each role in each country, with the local word for "internship". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets.
-4. **Filter:** the job title decides first, so an internship that mentions "the engineering manager" is kept, and a job in an "international" company that asks for 5 years of experience is not.
+3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each job title in each country. For an internship, it adds the local word, such as "stage" or "Praktikum". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets.
+4. **Filter:** the app keeps internships, or jobs of your level. The job title decides first, so an internship that mentions "the engineering manager" is kept. For a job, the years of experience in the text count too.
 5. **Check:** the app opens the page of each offer and moves the closed ones to their own list.
-6. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It gives each one a score from 0 to 100, a reason, the missing skills, the deadline and the start. A date is only kept if its exact words are in the offer, and an offer whose date has passed is closed.
-7. **Database:** every offer is saved, so Gemini reads it only once.
+6. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It also knows your search and your other wishes. It gives each one a score from 0 to 100, a reason, the missing skills, the deadline and the start. A date is only kept if its exact words are in the offer, and an offer whose date has passed is closed.
+7. **Database:** every offer is saved, so Gemini reads it again only when your CV or your search changes.
 
 In the dashboard you sort the offers: interested, applied, or not for you. The app never applies by itself. This example uses invented offers:
 
-![The dashboard: offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
+![The dashboard: the search settings, and offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
 
 ## CV and cover letter
 
@@ -46,8 +46,8 @@ You need Python 3.11 or newer, a [Gemini API key](https://aistudio.google.com/ap
 **1. Install:**
 
 ```bash
-git clone https://github.com/amen9999/ai-internship-hunter.git
-cd ai-internship-hunter
+git clone https://github.com/amen9999/ai-job-hunter.git
+cd ai-job-hunter
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -62,9 +62,23 @@ cp .env.example .env           # Windows: copy .env.example .env
 streamlit run dashboard.py
 ```
 
-Add your CV, check the text that Gemini will read, then click **Find new offers**. The dashboard only opens on your own computer.
+Add your CV and check the text that Gemini will read. Then fill in your search and click **Find new offers**. The dashboard only opens on your own computer.
 
-A search in all the countries makes 22 requests to JSearch. Choose a few countries to make fewer.
+### Your search
+
+| Setting | What it does |
+|---|---|
+| Kind | Jobs, or internships and apprenticeships |
+| Job titles | One search for each title. A title in the language of the country finds more offers |
+| Countries | One or more of the 33 countries in [`countries.py`](job_hunter/countries.py) |
+| Level | Junior, middle, senior or any, for jobs only |
+| City, remote only | Optional, to search in one place or from home |
+| I can start from | Marks the offers that start before this date |
+| Other wishes | Free text that Gemini uses for the score, such as "a small company" |
+
+Your search is saved in `data/search.json`. Git ignores this file, like your CV, your keys and your offers.
+
+Each job title in each country is one request to JSearch: 2 titles in 5 countries make 10. The dashboard shows the number before you search.
 
 ### Without the dashboard
 
@@ -72,10 +86,11 @@ Save your CV as `cv/original_cv.pdf` or `cv/original_cv.docx`, then:
 
 ```bash
 python main.py privacy                        # shows what Gemini will read, and sends nothing
-python main.py --countries Tunisia France     # runs every step
+python main.py                                # runs every step with your saved search
+python main.py --kind job --level junior --roles "Data Analyst" --countries France
 ```
 
-The roles and countries are in [`config.py`](internship_hunter/config.py).
+The options change your saved search for one run only.
 
 ## Tests
 
@@ -90,6 +105,8 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 
 - Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read the anonymized text before the first search.
 - School and company names stay in the text, because they are part of the profile.
+- The words that show an internship or a level are known in English, French and a few other languages of the listed countries, so an offer in another language can be missed or kept by mistake.
+- The list of known technologies is mostly about IT. In another field, the skills come from Gemini only.
 - Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch.
 - Some sites block the check, so an offer can still be closed. The dashboard shows which offers could not be checked.
 - The checks of the letter are strict but not perfect. Read and correct every line before you send it.

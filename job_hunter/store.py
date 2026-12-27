@@ -6,10 +6,10 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
-from internship_hunter.deadlines import start_has_passed
-from internship_hunter.offers import Offer, completeness, same_offer
+from job_hunter.deadlines import start_has_passed
+from job_hunter.offers import Offer, completeness, same_offer
 
 STATUSES = {
     "new": "New",
@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS pauses (source TEXT PRIMARY KEY, until TEXT NOT NULL)
 class Assessment(BaseModel):
     """What Gemini found in one offer, after the checks in matching.py."""
 
-    is_internship: bool
+    # False for another kind of job, or a page that is not one offer. Older versions of the app
+    # saved it under the other name
+    is_wanted: bool = Field(validation_alias=AliasChoices("is_wanted", "is_internship"))
     score: int
     reason: str
     missing_skills: list[str] = Field(default_factory=list)
@@ -53,8 +55,8 @@ class SavedOffer(BaseModel):
     first_seen: date
     last_seen: date
     assessment: Assessment | None = None
-    # The CV that the score was made for
-    cv_id: str | None = None
+    # The CV and the search that the score was made for
+    scored_for: str | None = None
     # What page.py found: open, closed or unknown
     page: str | None = None
     checked: date | None = None
@@ -69,7 +71,7 @@ class SavedOffer(BaseModel):
         return bool((deadline and deadline < today) or (start and start_has_passed(start, today)))
 
     def is_rejected(self) -> bool:
-        return self.assessment is not None and not self.assessment.is_internship
+        return self.assessment is not None and not self.assessment.is_wanted
 
 
 class Store:
@@ -116,12 +118,12 @@ class Store:
         return added
 
     def save_assessment(
-        self, number: int, assessment: Assessment, cv_id: str, offer: Offer
+        self, number: int, assessment: Assessment, scored_for: str, offer: Offer
     ) -> None:
         with self._connect() as database:
             database.execute(
                 "UPDATE offers SET assessment = ?, cv_id = ?, offer = ? WHERE id = ?",
-                (assessment.model_dump_json(), cv_id, offer.model_dump_json(), number),
+                (assessment.model_dump_json(), scored_for, offer.model_dump_json(), number),
             )
 
     def save_page(self, number: int, page: str, offer: Offer, today: date | None = None) -> None:
@@ -160,7 +162,7 @@ def _read(row: sqlite3.Row) -> SavedOffer:
         first_seen=row["first_seen"],
         last_seen=row["last_seen"],
         assessment=Assessment.model_validate_json(assessment) if assessment else None,
-        cv_id=row["cv_id"],
+        scored_for=row["cv_id"],
         page=row["page"],
         checked=row["checked"],
     )

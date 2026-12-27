@@ -1,14 +1,17 @@
 """The dashboard. Start it with: streamlit run dashboard.py"""
 
 import re
+from datetime import date
 
 import streamlit as st
 
-from internship_hunter import config, documents, pipeline
-from internship_hunter.cv_reader import FILE_NAME, find_cv
-from internship_hunter.errors import HunterError
-from internship_hunter.matching import matched_skills
-from internship_hunter.store import STATUSES, SavedOffer, Store
+from job_hunter import config, documents, pipeline, settings
+from job_hunter.countries import COUNTRIES
+from job_hunter.cv_reader import FILE_NAME, find_cv
+from job_hunter.errors import HunterError
+from job_hunter.matching import matched_skills
+from job_hunter.settings import KINDS, LEVELS, SearchSettings
+from job_hunter.store import STATUSES, SavedOffer, Store
 
 PAGE_SIZE = 25
 
@@ -45,19 +48,71 @@ def show_cv() -> bool:
     return st.checkbox("I checked this text. It can be sent to Gemini.")
 
 
-def show_search(store: Store, ready: bool) -> None:
-    st.header("Search")
-    every_country = list(config.TARGET_COUNTRIES)
-    chosen = st.multiselect("Countries", every_country, placeholder="All countries")
-    countries = chosen or every_country
-    if not st.button("Find new offers", type="primary", disabled=not ready):
+def show_settings() -> SearchSettings:
+    """The search section of the sidebar. Every change is saved at once."""
+    saved = settings.load()
+    state = st.session_state
+    if "roles" not in state:
+        state.update(saved.model_dump() | {"roles": "\n".join(saved.roles)})
+
+    st.header("Your search")
+    st.radio("I'm looking for", list(KINDS), format_func=KINDS.get, key="kind", horizontal=True)
+    st.text_area(
+        "Job titles, one per line",
+        key="roles",
+        height=90,
+        placeholder="Data Analyst\nBusiness Analyst",
+        help="A title in the language of the country finds more offers there.",
+    )
+    st.multiselect("Countries", list(COUNTRIES), key="countries", placeholder="Choose countries")
+    with st.expander("More options"):
+        # Always shown, because Streamlit forgets the choice of a field that is hidden
+        st.selectbox(
+            "Level",
+            list(LEVELS),
+            format_func=LEVELS.get,
+            key="level",
+            disabled=state.kind != "job",
+        )
+        st.text_input("City", key="city", help="With one country only.")
+        st.checkbox("Remote only", key="remote")
+        st.date_input("I can start from", key="available_from", format="DD/MM/YYYY")
+        st.text_input(
+            "Other wishes",
+            key="wishes",
+            placeholder="A small company, 4 days a week",
+            help="Gemini reads this when it scores the offers. Don't write personal details.",
+        )
+    wanted = SearchSettings(
+        kind=state.kind,
+        level=state.level,
+        roles=state.roles.splitlines(),
+        countries=state.countries,
+        city=state.city,
+        remote=state.remote,
+        available_from=state.available_from,
+        wishes=state.wishes,
+    )
+    if wanted != saved:
+        settings.save(wanted)
+    return wanted
+
+
+def show_search(store: Store, wanted: SearchSettings, ready: bool) -> None:
+    problem = wanted.missing()
+    if problem:
+        st.info(problem)
+    else:
+        number = wanted.requests()
+        st.caption(f"One search makes {number} request{'s' if number > 1 else ''} to JSearch.")
+    if not st.button("Find new offers", type="primary", disabled=not ready or bool(problem)):
         return
     with st.status("Working...", expanded=True) as status:
         try:
             profile = pipeline.update_profile(st.text)
-            pipeline.search(countries, store, st.text)
+            pipeline.search(wanted, store, st.text)
             pipeline.check_pages(store, st.text)
-            pipeline.score(profile, store, st.text)
+            pipeline.score(profile, wanted, store, st.text)
         except HunterError as error:
             st.error(plain(str(error)))
             status.update(label="Stopped", state="error")
@@ -90,7 +145,11 @@ def choose_offers(offers: list[SavedOffer]) -> list[SavedOffer]:
     ]
 
 
-def show_offer(saved: SavedOffer, store: Store, profile) -> None:
+def starts_too_early(start: str, available_from: date | None) -> bool:
+    return bool(available_from) and start < available_from.isoformat()[: len(start)]
+
+
+def show_offer(saved: SavedOffer, store: Store, profile, available_from: date | None) -> None:
     offer, assessment = saved.offer, saved.assessment
     with st.container(border=True):
         left, right = st.columns([1, 7])
@@ -104,7 +163,9 @@ def show_offer(saved: SavedOffer, store: Store, profile) -> None:
                 if assessment.deadline:
                     st.markdown(f"**Apply before:** {assessment.deadline:%d %B %Y}")
                 if assessment.start:
-                    st.markdown(f"**Starts:** {assessment.start}")
+                    early = starts_too_early(assessment.start, available_from)
+                    note = " (before you can start)" if early else ""
+                    st.markdown(f"**Starts:** {assessment.start}{note}")
             if saved.page == "unknown":
                 st.caption("The site blocked the check, so this offer may be closed.")
             skills = matched_skills(profile, offer) if profile else []
@@ -207,17 +268,23 @@ def show_letter_draft(saved: SavedOffer) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="AI Internship Hunter", page_icon="🎯", layout="wide")
+    st.set_page_config(page_title="AI Job Hunter", page_icon="🎯", layout="wide")
     config.load_settings()
     store = pipeline.open_store()
 
-    st.title("AI Internship Hunter")
+    st.title("AI Job Hunter")
     with st.sidebar:
-        show_search(store, show_cv())
+        ready = show_cv()
+        try:
+            wanted = show_settings()
+        except HunterError as error:
+            st.error(plain(str(error)))
+            st.stop()
+        show_search(store, wanted, ready)
 
     offers = store.all()
     if not offers:
-        st.info("No offers yet. Add your CV, then click Find new offers.")
+        st.info("No offers yet. Add your CV and your search, then click Find new offers.")
         return
     opened = next((o for o in offers if o.id == st.session_state.get("documents_for")), None)
     if opened:
@@ -228,7 +295,7 @@ def main() -> None:
     st.caption(f"{len(chosen)} offers. Check each offer before you apply.")
     saved = pipeline.saved_profile()
     for offer in chosen[:limit]:
-        show_offer(offer, store, saved.profile if saved else None)
+        show_offer(offer, store, saved.profile if saved else None, wanted.available_from)
     if len(chosen) > limit and st.button("Show more"):
         st.session_state["limit"] = limit + PAGE_SIZE
         st.rerun()

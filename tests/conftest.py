@@ -5,24 +5,35 @@ import json
 import pytest
 from docx import Document
 
-from internship_hunter import config, gemini, pipeline, sources
-from internship_hunter.letter import FactSentence, LetterAnswer, Verdict, Verdicts
-from internship_hunter.matching import Answer, Answers
-from internship_hunter.offers import Offer
-from internship_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer
-from internship_hunter.page import Page
-from internship_hunter.profile import CandidateProfile, Skill
+from job_hunter import config, gemini, pipeline, settings, sources
+from job_hunter.letter import FactSentence, LetterAnswer, Verdict, Verdicts
+from job_hunter.matching import Answer, Answers
+from job_hunter.offers import Offer
+from job_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer
+from job_hunter.page import Page
+from job_hunter.profile import CandidateProfile, Skill
+from job_hunter.settings import SearchSettings
+
+# The search that is saved in the invented project
+WANTED = SearchSettings(kind="internship", roles=["Cloud Engineer"], countries=["France"])
 
 
 @pytest.fixture
 def project(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "load_settings", lambda: None)
     monkeypatch.setattr(config, "CV_FOLDER", tmp_path / "cv")
-    for name in ("ANONYMIZED_CV_FILE", "PROFILE_FILE", "DATABASE_FILE", "OUTLINE_FILE"):
+    for name in (
+        "ANONYMIZED_CV_FILE",
+        "PROFILE_FILE",
+        "DATABASE_FILE",
+        "OUTLINE_FILE",
+        "SEARCH_FILE",
+    ):
         monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
     monkeypatch.setattr(config, "DRAFTS_FOLDER", tmp_path / "generated")
     monkeypatch.setenv("CANDIDATE_NAME", "Zoé Karoui")
     monkeypatch.setenv("JSEARCH_API_KEY", "fake")
+    settings.save(WANTED)
     (tmp_path / "cv").mkdir()
     document = Document()
     document.add_paragraph("ZOE KAROUI - Student")
@@ -40,7 +51,7 @@ def project(monkeypatch, tmp_path):
         ),
         Offer(title="Stage Cloud", description="Docker", url="https://example.com/?a=1&b=2"),
     ]
-    monkeypatch.setattr(sources, "search_jsearch", lambda role, country: found)
+    monkeypatch.setattr(sources, "search_jsearch", lambda role, country, wanted: found)
     monkeypatch.setattr(pipeline, "open_page", lambda url: Page("open", "Docker " * 200))
     return tmp_path
 
@@ -75,7 +86,7 @@ def prompts(monkeypatch):
                 Answer(
                     offer_id=page["offer_id"],
                     is_single_offer=True,
-                    is_internship=True,
+                    is_wanted=True,
                     score=90 - 10 * position,
                     reason="Good *fit*",
                     missing_skills=["Go"],

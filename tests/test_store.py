@@ -2,8 +2,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from internship_hunter.offers import Offer
-from internship_hunter.store import Assessment, Store
+from job_hunter.offers import Offer
+from job_hunter.store import Assessment, Store
 
 DAY = date(2026, 12, 1)
 
@@ -44,7 +44,7 @@ def test_the_same_address_is_the_same_offer(store):
 def test_an_offer_expires_after_its_deadline(store):
     offer = Offer(title="Cloud Intern")
     store.add([offer], DAY)
-    assessment = Assessment(is_internship=True, score=80, reason="Why", deadline=DAY)
+    assessment = Assessment(is_wanted=True, score=80, reason="Why", deadline=DAY)
     store.save_assessment(store.all()[0].id, assessment, "cv", offer)
     (saved,) = store.all()
     assert saved.assessment == assessment
@@ -57,7 +57,7 @@ def test_an_offer_is_closed_when_it_has_started_or_its_page_says_so(store):
     store.add([offer], DAY)
     number = store.all()[0].id
     for start, closed in (("2026-11", True), ("2025", True), ("2026-12", False), ("2027", False)):
-        assessment = Assessment(is_internship=True, score=80, reason="Why", start=start)
+        assessment = Assessment(is_wanted=True, score=80, reason="Why", start=start)
         store.save_assessment(number, assessment, "cv", offer)
         assert store.all()[0].is_closed(DAY) is closed
     store.save_page(number, "closed", offer, DAY)
@@ -85,3 +85,8 @@ def test_remembers_a_pause(store):
 def test_refuses_an_unknown_status(store):
     with pytest.raises(ValueError):
         store.set_status(1, "deleted")
+
+
+def test_reads_the_offers_of_older_versions():
+    old = '{"is_internship": false, "score": 80, "reason": "Why"}'
+    assert Assessment.model_validate_json(old).is_wanted is False

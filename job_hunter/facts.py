@@ -4,12 +4,11 @@ import re
 
 from pydantic import BaseModel
 
-from internship_hunter.deadlines import month_number
-from internship_hunter.filtering import INTERNSHIP
-from internship_hunter.matching import has_skill
-from internship_hunter.outline import Lines, Outline
-from internship_hunter.tailored_cv import join_lines
-from internship_hunter.text import fold
+from job_hunter.deadlines import month_number
+from job_hunter.matching import has_skill
+from job_hunter.outline import Lines, Outline
+from job_hunter.tailored_cv import join_lines
+from job_hunter.text import fold
 
 MIN_FACTS = 2
 MAX_FACTS = 4
@@ -30,22 +29,20 @@ class Fact(BaseModel):
         return "\n".join(filter(None, (self.context, self.text)))
 
 
-def _with_an_internship(chosen: list, found: list) -> list:
-    """A recruiter looks for real internships, so the best one is always in the letter."""
-    internships = [
+def _with_a_job(chosen: list, found: list) -> list:
+    """A recruiter looks for real experience, so the best job is always in the letter."""
+    jobs = [
         (entry, fact)
         for _, kind, entry, fact in found
-        if kind == "experience"
-        and INTERNSHIP.search(fold(fact.proof()))
-        and not HIDDEN.search(fact.proof())
+        if kind == "experience" and not HIDDEN.search(fact.proof())
     ]
-    if not internships or any(item in internships for item in chosen):
+    if not jobs or any(item in jobs for item in chosen):
         return chosen
-    return [*chosen[: MAX_FACTS - 1], internships[0]]
+    return [*chosen[: MAX_FACTS - 1], jobs[0]]
 
 
 class Availability(BaseModel):
-    """When the student is available, and the line of the CV that says it."""
+    """When the candidate is available, and the line of the CV that says it."""
 
     month: int | None
     year: int
@@ -80,7 +77,7 @@ def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> lis
             continue
         counts[entry] = counts.get(entry, 0) + 1
         chosen.append((entry, fact))
-    chosen = _with_an_internship(chosen[:MAX_FACTS], found)
+    chosen = _with_a_job(chosen[:MAX_FACTS], found)
     # The facts of one job or project stay together, the best one first
     order = list(dict.fromkeys(entry for entry, _ in chosen))
     chosen = sorted(chosen, key=lambda item: order.index(item[0]))

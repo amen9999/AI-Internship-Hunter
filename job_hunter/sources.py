@@ -14,11 +14,13 @@ import requests
 from ddgs import DDGS
 from ddgs.exceptions import DDGSException
 
-from internship_hunter.config import TARGET_COUNTRIES, TARGET_ROLES, optional_setting
-from internship_hunter.errors import HunterError
-from internship_hunter.offers import Offer
-from internship_hunter.store import Store
-from internship_hunter.text import fold
+from job_hunter.config import optional_setting
+from job_hunter.countries import COUNTRIES
+from job_hunter.errors import HunterError
+from job_hunter.offers import Offer
+from job_hunter.settings import SearchSettings
+from job_hunter.store import Store
+from job_hunter.text import fold
 
 JSEARCH_HOST = "jsearch.p.rapidapi.com"
 JSEARCH_URL = f"https://{JSEARCH_HOST}/search-v2"
@@ -40,13 +42,25 @@ class SourceUnavailable(Exception):
         self.pause = pause
 
 
-def search_jsearch(role: str, country_name: str) -> list[Offer]:
-    country = TARGET_COUNTRIES[country_name]
-    response = _jsearch_request(f"{role} {country.search_word}", country.code)
+def _query(role: str, country_name: str, settings: SearchSettings) -> str:
+    word = COUNTRIES[country_name].internship if settings.kind == "internship" else ""
+    return " ".join(filter(None, (role, word, settings.city)))
+
+
+def search_jsearch(role: str, country_name: str, settings: SearchSettings) -> list[Offer]:
+    # The language is left out, because JSearch then uses the language of the country
+    params = {
+        "query": _query(role, country_name, settings),
+        "country": COUNTRIES[country_name].code,
+        "num_pages": "1",
+    }
+    if settings.remote:
+        params["work_from_home"] = "true"
+    response = _jsearch_request(params)
     if response.status_code == 429 and _header_number(response, "remaining"):
         # Requests are left, so they were only sent too fast
         time.sleep(2)
-        response = _jsearch_request(f"{role} {country.search_word}", country.code)
+        response = _jsearch_request(params)
         if response.status_code == 429:
             raise SearchFailed("too many requests")
     if response.status_code == 429:
@@ -59,7 +73,7 @@ def search_jsearch(role: str, country_name: str) -> list[Offer]:
     return [_offer_from_jsearch(job) for job in jobs]
 
 
-def _jsearch_request(query: str, country_code: str) -> requests.Response:
+def _jsearch_request(params: dict[str, str]) -> requests.Response:
     try:
         return requests.get(
             JSEARCH_URL,
@@ -67,7 +81,7 @@ def _jsearch_request(query: str, country_code: str) -> requests.Response:
                 "X-RapidAPI-Key": optional_setting("JSEARCH_API_KEY"),
                 "X-RapidAPI-Host": JSEARCH_HOST,
             },
-            params={"query": query, "country": country_code, "num_pages": "1"},
+            params=params,
             timeout=60,
         )
     except requests.RequestException as error:
@@ -104,13 +118,13 @@ def _offer_from_jsearch(job: dict) -> Offer:
     )
 
 
-def search_tavily(role: str, country_name: str) -> list[Offer]:
+def search_tavily(role: str, country_name: str, settings: SearchSettings) -> list[Offer]:
     try:
         response = requests.post(
             TAVILY_URL,
             headers={"Authorization": f"Bearer {optional_setting('TAVILY_API_KEY')}"},
             json={
-                "query": _web_query(role, country_name),
+                "query": _web_query(role, country_name, settings),
                 "max_results": 10,
                 "include_raw_content": "text",
             },
@@ -129,9 +143,9 @@ def search_tavily(role: str, country_name: str) -> list[Offer]:
     )
 
 
-def search_duckduckgo(role: str, country_name: str) -> list[Offer]:
+def search_duckduckgo(role: str, country_name: str, settings: SearchSettings) -> list[Offer]:
     try:
-        pages = DDGS().text(_web_query(role, country_name), max_results=10)
+        pages = DDGS().text(_web_query(role, country_name, settings), max_results=10)
     except DDGSException as error:
         if "No results" in str(error):
             return []
@@ -141,8 +155,13 @@ def search_duckduckgo(role: str, country_name: str) -> list[Offer]:
     )
 
 
-def _web_query(role: str, country_name: str) -> str:
-    return f"{role} {TARGET_COUNTRIES[country_name].search_word} {country_name}"
+def _web_query(role: str, country_name: str, settings: SearchSettings) -> str:
+    words = [_query(role, country_name, settings), country_name]
+    if settings.kind == "job":
+        words.append("job")
+    if settings.remote:
+        words.append("remote")
+    return " ".join(words)
 
 
 def _offers_from_pages(country_name: str, pages) -> list[Offer]:
@@ -150,7 +169,7 @@ def _offers_from_pages(country_name: str, pages) -> list[Offer]:
     return [
         Offer(
             title=title,
-            country=TARGET_COUNTRIES[country_name].code.upper(),
+            country=COUNTRIES[country_name].code.upper(),
             description=(text or "")[:MAX_DESCRIPTION],
             url=url,
             source=urlsplit(url).netloc.removeprefix("www."),
@@ -162,7 +181,7 @@ def _offers_from_pages(country_name: str, pages) -> list[Offer]:
 
 LIST_TITLE = re.compile(
     r"^\W*(?:top |plus de )?\d[\d., ]*\+? .*\b(?:jobs?|offres?|emplois?|stages?|internships?"
-    r"|vacancies|ofertas?|offerte)\b"
+    r"|vacancies|ofertas?|offerte|vagas|vacatures|stellenangebote)\b"
     r"|\b(?:jobs|internships|stages|emplois|vacancies|empleos) (?:in|a|en|au|aux) "
     r"|\boffres (?:d.emploi|de stage)s?\b.*\b(?:a|en|au) "
     r"|\bjobs, employment\b|\bnow hiring\b|\bjob search\b"
@@ -182,14 +201,14 @@ def is_list_page(title: str, url: str) -> bool:
     return bool(LIST_TITLE.search(fold(title)) or LIST_URL.search(path))
 
 
-def find_offers(countries: list[str], store: Store, log: Log) -> list[Offer]:
+def find_offers(settings: SearchSettings, store: Store, log: Log) -> list[Offer]:
     """Search every role in every country, with the best source that still works."""
     sources = _available_sources(store, log)
     offers, failures, searches = [], 0, 0
-    for country_name in countries:
-        for role in TARGET_ROLES:
+    for country_name in settings.countries:
+        for role in settings.roles:
             searches += 1
-            found = _search_once(sources, role, country_name, store, log)
+            found = _search_once(sources, role, country_name, settings, store, log)
             if found is None:
                 failures += 1
             else:
@@ -212,11 +231,13 @@ def _available_sources(store: Store, log: Log) -> list[tuple[str, Callable]]:
     return [*sources, ("DuckDuckGo", search_duckduckgo)]
 
 
-def _search_once(sources: list, role: str, country_name: str, store: Store, log: Log):
+def _search_once(
+    sources: list, role: str, country_name: str, settings: SearchSettings, store: Store, log: Log
+) -> list[Offer] | None:
     """Return the offers of the first source that answers, or None if they all fail."""
     for name, search in list(sources):
         try:
-            found = search(role, country_name)
+            found = search(role, country_name, settings)
         except SourceUnavailable as error:
             log(f"{name} stopped: {error}. The other search sites are used instead.")
             sources.remove((name, search))
