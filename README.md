@@ -2,29 +2,32 @@
 
 [![CI](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml)
 
-A Python program that finds Cloud and DevOps internships that fit your CV. It removes your personal details from the CV, searches job offers in 11 countries, keeps the internships, and lets Gemini score them and explain each score.
+A Python app that finds Cloud and DevOps internships that fit your CV. It removes your personal details from the CV, searches job offers in 11 countries, keeps the internships, and lets Gemini score them and explain each score.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
 ![Pydantic](https://img.shields.io/badge/Pydantic-2-E92063?logo=pydantic&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-database-003B57?logo=sqlite&logoColor=white)
 ![pytest](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
 ## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. JSearch finds offers, duplicates are removed and a filter keeps the internships. The matching compares them with the profile and writes a report." src="docs/images/architecture-light.svg">
+  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the internships and a database saves them. The matching compares them with the profile and the dashboard shows the result." src="docs/images/architecture-light.svg">
 </picture>
 
 1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line.
 2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
-3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each role in each country, with the local word for "internship".
+3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each role in each country, with the local word for "internship". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets.
 4. **Filter:** the job title decides first, so an internship that mentions "the engineering manager" is kept, and a job in an "international" company that asks for 5 years of experience is not.
-5. **Matching:** offers with the right job title come first, then those that share the most skills with the CV ("Java" doesn't match "JavaScript"). Gemini reads the first 20 and gives each a score from 0 to 100, a reason and the missing skills.
+5. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It gives each one a score from 0 to 100, a reason, the missing skills and the deadline. A deadline is only kept if its exact words are in the offer.
+6. **Database:** every offer is saved, so Gemini reads it only once. Expired offers move to their own list.
 
-The result is a web page, sorted by score. This example uses invented offers:
+In the dashboard you sort the offers: interested, applied, or not for you. The app never applies by itself. This example uses invented offers:
 
-![The report: three offers with a score, a link, a reason, the skills found in the CV and the missing ones](docs/images/report.png)
+![The dashboard: offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
 
 ## Run it
 
@@ -41,29 +44,28 @@ pip install -r requirements.txt
 cp .env.example .env           # Windows: copy .env.example .env
 ```
 
-**2. Fill in `.env`** with your two keys and your full name. The name is only used to remove it from the CV.
+**2. Fill in `.env`** with your two keys and your full name. The name is only used to remove it from the CV. A free [Tavily](https://app.tavily.com) key is optional.
 
-**3. Add your CV** as `cv/original_cv.pdf` or `cv/original_cv.docx`.
-
-**4. Check what will be sent.** This command sends nothing. It writes the anonymized text to `data/anonymized_cv.txt`:
+**3. Start the dashboard:**
 
 ```bash
-python main.py privacy
+streamlit run dashboard.py
 ```
 
-**5. Run everything**, then open `data/report.html`:
+Add your CV, check the text that Gemini will read, then click **Find new offers**. The dashboard only opens on your own computer.
+
+A search in all the countries makes 22 requests to JSearch. Choose a few countries to make fewer.
+
+### Without the dashboard
+
+Save your CV as `cv/original_cv.pdf` or `cv/original_cv.docx`, then:
 
 ```bash
-python main.py
+python main.py privacy                        # shows what Gemini will read, and sends nothing
+python main.py --countries Tunisia France     # runs every step
 ```
 
-A full run makes 22 JSearch searches. To make fewer, choose the countries:
-
-```bash
-python main.py --countries Tunisia France
-```
-
-You can also run one step at a time: `python main.py profile`, `search` or `match`. The roles and countries are in [`config.py`](internship_hunter/config.py).
+The roles and countries are in [`config.py`](internship_hunter/config.py).
 
 ## Tests
 
@@ -76,6 +78,7 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 
 ## Limitations
 
-- Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read `data/anonymized_cv.txt` before the first run.
+- Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read the anonymized text before the first search.
 - School and company names stay in the text, because they are part of the profile.
+- Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch.
 - The scores come from an AI model and can change a little between runs. Read the offer before you apply.

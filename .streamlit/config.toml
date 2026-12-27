@@ -1,0 +1,10 @@
+[server]
+# Only this computer can open the dashboard, because it shows your CV
+address = "localhost"
+maxUploadSize = 10
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

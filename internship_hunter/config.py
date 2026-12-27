@@ -14,9 +14,7 @@ DATA_FOLDER = PROJECT_ROOT / "data"
 
 ANONYMIZED_CV_FILE = DATA_FOLDER / "anonymized_cv.txt"
 PROFILE_FILE = DATA_FOLDER / "candidate_profile.json"
-OFFERS_FILE = DATA_FOLDER / "internships.json"
-RESULTS_FILE = DATA_FOLDER / "scored_internships.json"
-REPORT_FILE = DATA_FOLDER / "report.html"
+DATABASE_FILE = DATA_FOLDER / "offers.db"
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 
@@ -56,20 +54,25 @@ TARGET_COUNTRIES = {
     "United States": Country("us", "internship"),
 }
 
-# Gemini reads the offers that share the most skills with the CV, up to this number
-MAX_OFFERS_FOR_AI = 20
+# Gemini reads the new offers in groups. The rest waits for the next run
+OFFERS_PER_REQUEST = 20
+REQUESTS_PER_RUN = 3
 
 
 def load_settings() -> None:
     load_dotenv(PROJECT_ROOT / ".env")
 
 
+def optional_setting(name: str) -> str:
+    return os.getenv(name, "").strip()
+
+
 def required_setting(name: str) -> str:
-    value = os.getenv(name, "").strip()
+    value = optional_setting(name)
     if not value:
         raise HunterError(f"{name} is missing. Add it to the .env file (see .env.example).")
     return value
 
 
 def model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
+    return optional_setting("GEMINI_MODEL") or DEFAULT_MODEL

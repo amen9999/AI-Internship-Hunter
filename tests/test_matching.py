@@ -1,16 +1,16 @@
+from datetime import date
+
 import pytest
 
 from internship_hunter import gemini
 from internship_hunter.errors import HunterError
-from internship_hunter.matching import (
-    Assessment,
-    Assessments,
-    has_skill,
-    match_skills,
-    score_with_ai,
-)
+from internship_hunter.matching import Answer, Answers, assess, has_skill, relevance
 from internship_hunter.offers import Offer
 from internship_hunter.profile import CandidateProfile, Skill
+from internship_hunter.store import SavedOffer
+
+DAY = date(2026, 12, 1)
+PROFILE = CandidateProfile(technical_skills=[Skill(name="Docker", category="", evidence="")])
 
 
 @pytest.mark.parametrize(
@@ -45,57 +45,60 @@ def test_does_not_find_skills_inside_other_words(skill, text):
     assert not has_skill(skill, text)
 
 
-@pytest.fixture
-def matches():
-    skills = [Skill(name=name, category="", evidence="") for name in ("Docker", "Terraform")]
-    offers = [
-        Offer(title="A", description="Excel"),
-        Offer(title="B", description="Docker"),
-        Offer(title="C", description="Docker, Terraform"),
-    ]
-    return match_skills(CandidateProfile(technical_skills=skills), offers)
-
-
 def test_the_right_job_title_comes_before_the_skills():
-    skills = [Skill(name="Docker", category="", evidence="")]
-    offers = [Offer(title="Web intern", description="Docker"), Offer(title="DevOps & Cloud intern")]
-    result = match_skills(CandidateProfile(technical_skills=skills), offers)
-    assert [match.offer.title for match in result] == ["DevOps & Cloud intern", "Web intern"]
+    title = relevance(PROFILE, Offer(title="DevOps & Cloud intern"))
+    skill = relevance(PROFILE, Offer(title="Web intern", description="Docker"))
+    nothing = relevance(PROFILE, Offer(title="Web intern"))
+    assert title > skill > nothing
 
 
-def answer(monkeypatch, *assessments):
-    result = Assessments(
-        assessments=[
-            Assessment(
-                offer_id=i, is_internship=intern, score=score, reason="Why", missing_skills=[]
-            )
-            for i, intern, score in assessments
-        ]
+def saved(number, **offer):
+    return SavedOffer(id=number, offer=Offer(**offer), first_seen=DAY, last_seen=DAY)
+
+
+def answer(monkeypatch, *answers):
+    prompts = []
+    base = {"is_single_offer": True, "is_internship": True, "score": 50, "reason": "Why"}
+    result = Answers(offers=[Answer(**{**base, "missing_skills": [], **a}) for a in answers])
+    monkeypatch.setattr(gemini, "ask", lambda prompt, kind: prompts.append(prompt) or result)
+    return prompts
+
+
+def test_keeps_only_what_is_written_in_the_offer(monkeypatch):
+    offer = saved(4, title="Cloud Intern", description="At Example SA. Apply before 31 January.")
+    prompts = answer(
+        monkeypatch,
+        {
+            "offer_id": 4,
+            "score": 120,
+            "deadline": "2027-01-31",
+            "deadline_quote": "Apply before 31 January",
+            "company": "Example SA",
+            "location": "Paris",
+        },
     )
-    monkeypatch.setattr(gemini, "ask", lambda prompt, answer_type: result)
+    completed, assessment = assess(PROFILE, [offer], DAY)[4]
+    assert assessment.score == 100
+    assert assessment.deadline == date(2027, 1, 31)
+    assert completed.company == "Example SA"
+    assert completed.location == ""
+    assert "Today is 2026-12-01" in prompts[0]
 
 
-def test_offers_that_share_more_skills_come_first(matches):
-    assert [match.offer.title for match in matches] == ["C", "B", "A"]
+def test_a_page_that_is_not_one_internship_is_rejected(monkeypatch):
+    offers = [saved(1, title="A"), saved(2, title="B"), saved(3, title="C")]
+    answer(
+        monkeypatch,
+        {"offer_id": 1, "is_single_offer": False},
+        {"offer_id": 2, "is_internship": False},
+        {"offer_id": 9},
+    )
+    result = assess(PROFILE, offers, DAY)
+    # Offer 3 was forgotten and offer 9 doesn't exist
+    assert {number: a.is_internship for number, (_, a) in result.items()} == {1: False, 2: False}
 
 
-def test_sorts_by_ai_score_and_removes_other_jobs(monkeypatch, matches):
-    answer(monkeypatch, (0, True, 40), (1, True, 120), (2, False, 90), (7, True, 99))
-    result = score_with_ai(CandidateProfile(), matches)
-    assert [(match.offer.title, match.ai_score) for match in result] == [("B", 100), ("C", 40)]
-
-
-def test_keeps_offers_that_gemini_forgot(monkeypatch, matches):
-    answer(monkeypatch, (2, True, 10))
-    result = score_with_ai(CandidateProfile(), matches)
-    assert [(match.offer.title, match.ai_score) for match in result] == [
-        ("A", 10),
-        ("C", None),
-        ("B", None),
-    ]
-
-
-def test_an_empty_answer_is_an_error(monkeypatch, matches):
+def test_an_empty_answer_is_an_error(monkeypatch):
     answer(monkeypatch)
     with pytest.raises(HunterError):
-        score_with_ai(CandidateProfile(), matches)
+        assess(PROFILE, [saved(1, title="A")], DAY)
