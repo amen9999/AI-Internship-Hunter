@@ -184,7 +184,7 @@ def test_saves_the_corrections_of_the_cv(project, prompts, monkeypatch):
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
     button(app, "Write my CV and letter").click().run()
     area = next(area for area in app.text_area if area.label == "New summary")
-    assert area.value == "Student with Docker."
+    assert area.value == "Student with Docker. Projects: Docker."
     area.set_value("Student with Docker and a cat").run()
     assert not app.exception
     draft = next(file for file in (project / "generated").iterdir() if file.name.startswith("cv"))

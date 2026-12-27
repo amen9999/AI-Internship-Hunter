@@ -112,7 +112,11 @@ def test_translates_the_cv_and_leaves_out_an_invention(ask):
         ("headline", "Cloud student"),
         ("section", "Profile"),
         # The first sentence names GitOps, which is not in the lines it gave as a proof
-        ("summary", "Student in cloud."),
+        (
+            "summary",
+            "Experience and projects: Web intern, Example (Python); GitOps platform (Docker, "
+            "ArgoCD). Student in cloud.",
+        ),
         ("section", "Skills"),
         # Docker comes first, and ArgoCD was only in a project
         ("skills", "Containers: Docker (Compose, Swarm), ArgoCD, Podman"),
@@ -206,10 +210,19 @@ def test_a_summary_never_has_raw_lines_of_the_cv(ask):
     assert any("It is a copy of lines" in prompt for prompt in sent)
 
 
-@pytest.mark.parametrize("work", ["Pipeline automatisé", "Expert " * 12])
-def test_the_titles_of_the_jobs_replace_a_bad_sentence_about_the_work(ask, work):
-    start, goal = "Étudiant en dernière année", "Je cherche un stage"
-    sent = ask({}, "fr", True, summary=[start, work, goal])
+def test_the_program_writes_the_sentence_about_the_jobs(ask):
+    ask({}, "fr", True, summary=["Étudiant en dernière année", "Je cherche un stage"])
     (summary,) = [block for block in write().blocks if block.kind == "summary"]
-    assert summary.text == f"{start}. Expérience : Stagiaire web, Example. {goal}."
-    assert any('"sentence about the work"' in prompt for prompt in sent)
+    assert summary.text == (
+        "Étudiant en dernière année. Expérience et projets : Stagiaire web, Example (Python) ; "
+        "Plateforme GitOps (Docker, ArgoCD). Je cherche un stage."
+    )
+
+
+def test_a_noun_is_only_a_matter_of_style(ask):
+    line = "Mise en place de tests avec Python"
+    sent = ask({**ENGLISH, line: "Implementation of tests with Python"}, "en", False)
+    texts = [block.text for block in write().blocks]
+    assert any("Start with a verb" in prompt for prompt in sent)
+    # The second answer was empty, so the first one stays
+    assert "Implementation of tests with Python" in texts

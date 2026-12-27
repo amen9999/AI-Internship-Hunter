@@ -84,8 +84,9 @@ RULES = """
 - Keep the names of technologies, companies and projects as they are. You don't need to use all
   of them.
 - "context" is the job or project of the fact. Say its name in the first sentence about it, in a
-  natural way: "During my DevOps internship at Example" or "Pendant mon stage DevOps chez
-  Example", never "my internship as an Intern" or "mon stage de Stagiaire". Leave out its dates.
+  natural way: "During my DevOps internship at Example", "In the X project", "Pendant mon stage
+  DevOps chez Example" or "Dans le projet X". Never "my internship as an Intern" or "mon stage
+  de Stagiaire". Leave out its dates.
 - When the next sentence has the same context, don't repeat its name: "J'y ai aussi ..." or
   "I also ...".
 - When the context changes, the sentence must say the new name: a tool of a school project must
