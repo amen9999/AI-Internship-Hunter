@@ -1,7 +1,8 @@
 from streamlit.testing.v1 import AppTest
 
-from job_hunter import config, extra_facts, gemini, pipeline, settings
+from job_hunter import autopilot, config, extra_facts, gemini, pipeline, settings
 from job_hunter.cv_writer import CvAnswer, SummarySentence
+from job_hunter.extra_facts import FoundFact, SavedFacts
 from job_hunter.settings import SearchSettings
 
 
@@ -13,6 +14,14 @@ def open_dashboard():
 
 def button(app, label):
     return next(b for b in app.button if b.label == label)
+
+
+def open_all(app):
+    return app.segmented_control(key="view").set_value("all").run()
+
+
+def markdown(app):
+    return " ".join(block.value for block in app.markdown)
 
 
 def letter(app):
@@ -28,7 +37,13 @@ def test_nothing_is_sent_before_the_cv_is_checked(project, prompts):
     next(c for c in app.checkbox if "I checked" in c.label).check().run()
     button(app, "Find new offers").click().run()
     assert not app.exception
-    assert len(prompts) == 2
+    # The profile, the scores, and then the structure, CV and letter of the two best offers
+    assert any("cover letter" in prompt for prompt in prompts)
+    assert app.segmented_control(key="view").options == [
+        "Yes or no (2)",
+        "To send (0)",
+        "All offers",
+    ]
 
 
 def test_shows_the_offers_and_saves_the_status(project, prompts):
@@ -37,8 +52,8 @@ def test_shows_the_offers_and_saves_the_status(project, prompts):
     pipeline.search(settings.load(), store, print)
     pipeline.score(profile, settings.load(), store, print)
 
-    app = open_dashboard()
-    shown = " ".join(block.value for block in app.markdown)
+    app = open_all(open_dashboard())
+    shown = markdown(app)
     assert r"DevOps Intern \<script\>" in shown
     assert r"Good \*fit\*" in shown
     assert "Stage Cloud" in shown
@@ -64,7 +79,7 @@ def test_writes_a_cv_and_a_letter_together(project, prompts):
     profile = pipeline.update_profile(print)
     pipeline.search(settings.load(), store, print)
 
-    app = open_dashboard()
+    app = open_all(open_dashboard())
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
     shown = " ".join(block.value for block in app.markdown)
     assert "**In your CV:** Docker" in shown
@@ -94,20 +109,55 @@ def test_writes_a_cv_and_a_letter_together(project, prompts):
     assert all(profile.cv_id in draft for draft in drafts.values())
 
 
-def test_saves_the_extra_facts(project, prompts):
+def test_the_user_only_says_yes_or_no(project, prompts):
+    store = pipeline.open_store()
+    assert autopilot.run(settings.load(), store, print) == 2
+    first, second = (saved.id for saved in autopilot.to_answer(store))
+
+    app = open_dashboard()
+    assert r"Good \*fit\*" in markdown(app)
+    assert "I use Docker" in markdown(app)
+    button(app, "Later").click().run()
+    assert [b.key for b in app.button if b.label == "No"] == [f"no-{second}"]
+    button(app, "No").click().run()
+    button(app, "Yes, apply").click().run()
+    assert not app.exception
+
+    # The user sends the application, and the app only remembers it
+    statuses = {saved.id: saved.status for saved in store.all()}
+    assert (statuses[first], statuses[second]) == ("interested", "ignored")
+    assert len(app.get("download_button")) == 4
+    assert "+33 6 12 34 56 78" in [block.value for block in app.code]
+    button(app, "I sent it").click().run()
+    assert not app.exception
+    assert {saved.id: saved.status for saved in store.all()}[first] == "applied"
+
+
+def test_shows_the_facts_and_saves_the_choices(project, prompts):
     store = pipeline.open_store()
     pipeline.update_profile(print)
     pipeline.search(settings.load(), store, print)
-    app = open_dashboard()
+    facts = [
+        FoundFact(kind="language", text="English: B2", source="zoe.example.org", quote="B2"),
+        FoundFact(kind="link", text="zoe.example.org"),
+        FoundFact(
+            kind="entry", text="Built 3 images", entry="Docker", question="Yours?", used=False
+        ),
+    ]
+    extra_facts.save(SavedFacts(facts=facts))
+    app = open_all(open_dashboard())
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
-    next(area for area in app.text_area if area.label == "Languages").set_value("English: B2")
-    next(area for area in app.text_area if area.label == "Links").set_value("zoe.example.org")
-    button(app, "Save my facts").click().run()
+    app.checkbox(key="fact-2").check().run()
+    app.text_input(key="fact-text-0").set_value("English: C1").run()
     assert not app.exception
+    saved = extra_facts.load().facts
+    assert [fact.used for fact in saved] == [True, True, True]
+    assert saved[2].decided
+
     button(app, "Write my CV and letter").click().run()
     assert not app.exception
     sent = "".join(prompts)
-    assert "English: B2" in sent
+    assert "English: C1" in sent and "Built 3 images" in sent
     assert "zoe.example.org" not in sent
 
 
@@ -169,7 +219,7 @@ def test_saves_the_corrections_of_the_cv(project, prompts, monkeypatch):
     store = pipeline.open_store()
     pipeline.update_profile(print)
     pipeline.search(settings.load(), store, print)
-    extra_facts.save(extra_facts.ExtraFacts(goal="Cloud internship"))
+    extra_facts.save(SavedFacts(facts=[FoundFact(kind="goal", text="Cloud internship")]))
     ask = gemini.ask
 
     def with_summary(prompt, kind, model=None):
@@ -180,7 +230,7 @@ def test_saves_the_corrections_of_the_cv(project, prompts, monkeypatch):
         return answer
 
     monkeypatch.setattr(gemini, "ask", with_summary)
-    app = open_dashboard()
+    app = open_all(open_dashboard())
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
     button(app, "Write my CV and letter").click().run()
     area = next(area for area in app.text_area if area.label == "New summary")

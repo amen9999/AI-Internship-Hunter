@@ -19,6 +19,10 @@ PROFILE_FILE = DATA_FOLDER / "candidate_profile.json"
 DATABASE_FILE = DATA_FOLDER / "offers.db"
 SEARCH_FILE = DATA_FOLDER / "search.json"
 EXTRA_FACTS_FILE = DATA_FOLDER / "extra_facts.json"
+# Where the daily search stopped
+AUTOPILOT_FILE = DATA_FOLDER / "autopilot.json"
+# What the last daily run did
+AUTOPILOT_LOG = DATA_FOLDER / "autopilot.log"
 # Other words to remove from the CV, one per line
 HIDDEN_WORDS_FILE = DATA_FOLDER / "hidden_words.txt"
 

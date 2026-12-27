@@ -5,7 +5,7 @@ import json
 import pytest
 from docx import Document
 
-from job_hunter import config, gemini, pipeline, settings, sources
+from job_hunter import config, cv_writer, gemini, letter, pipeline, settings, sources
 from job_hunter.cv_writer import CvAnswer
 from job_hunter.letter import FactSentence, LetterAnswer, Verdict, Verdicts
 from job_hunter.matching import Answer, Answers
@@ -31,6 +31,8 @@ def project(monkeypatch, tmp_path):
         "SEARCH_FILE",
         "HIDDEN_WORDS_FILE",
         "EXTRA_FACTS_FILE",
+        "AUTOPILOT_FILE",
+        "AUTOPILOT_LOG",
     ):
         monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
     monkeypatch.setattr(config, "DRAFTS_FOLDER", tmp_path / "generated")
@@ -90,6 +92,9 @@ def prompts(monkeypatch):
                 lines=[],
                 skill_groups=[],
             )
+        if answer_type in (cv_writer.Rewritten, letter.Rewritten):
+            empty = "lines" if answer_type is cv_writer.Rewritten else "sentences"
+            return answer_type(**{empty: []})
         if answer_type is Verdicts:
             numbers = [item["number"] for item in json.loads(prompt.split("SENTENCES:\n")[1])]
             return Verdicts(verdicts=[Verdict(number=n, unproven_parts=[]) for n in numbers])

@@ -1,26 +1,21 @@
 """The dashboard. Start it with: streamlit run dashboard.py"""
 
 import hashlib
-import re
-from datetime import date
+from datetime import date, time
 
 import streamlit as st
 
-from job_hunter import ats, config, documents, extra_facts, pipeline, settings
+from job_hunter import ats, autopilot, config, documents, pipeline, schedule, settings
 from job_hunter.countries import COUNTRIES
 from job_hunter.cv_reader import FILE_NAME, find_cv, read_cv
 from job_hunter.cv_writer import Block
 from job_hunter.errors import HunterError
 from job_hunter.matching import matched_skills
+from job_hunter.screens import forget, plain, show_facts, show_files, show_question, show_sending
 from job_hunter.settings import KINDS, LEVELS, SearchSettings
 from job_hunter.store import STATUSES, SavedOffer, Store
 
 PAGE_SIZE = 25
-
-
-def plain(text: str) -> str:
-    """Offers come from the internet: show their text as it is, never as Markdown or HTML."""
-    return re.sub(r"([\\`*_{}\[\]()#+\-.!~$:<>|&])", r"\\\1", " ".join(text.split()))
 
 
 def show_cv() -> bool:
@@ -134,15 +129,41 @@ def show_search(store: Store, wanted: SearchSettings, ready: bool) -> None:
         return
     with st.status("Working...", expanded=True) as status:
         try:
-            profile = pipeline.update_profile(st.text)
-            pipeline.search(wanted, store, st.text)
-            pipeline.check_pages(store, st.text)
-            pipeline.score(profile, wanted, store, st.text)
+            autopilot.run(wanted, store, st.text)
         except HunterError as error:
             st.error(plain(str(error)))
             status.update(label="Stopped", state="error")
         else:
             status.update(label="Done", state="complete")
+
+
+def show_daily_run(ready: bool) -> None:
+    """The user can let the computer start the search every day."""
+    if not schedule.is_supported():
+        return
+    st.header("Every day")
+    # Windows is only asked once for each visit
+    if "daily" not in st.session_state:
+        st.session_state["daily"] = schedule.is_active()
+    active = st.session_state["daily"]
+    try:
+        if active:
+            st.success("The app searches every day, and opens when it has offers for you.")
+            if st.button("Stop the daily search"):
+                schedule.stop()
+                st.session_state["daily"] = False
+                st.rerun()
+        else:
+            at = st.time_input("Search by itself every day at", time(9))
+            if st.button("Start the daily search", disabled=not ready):
+                schedule.start(f"{at:%H:%M}")
+                st.session_state["daily"] = True
+                st.rerun()
+    except HunterError as error:
+        st.error(plain(str(error)))
+    if config.AUTOPILOT_LOG.exists():
+        with st.expander("What the last daily run did"):
+            st.text(config.AUTOPILOT_LOG.read_text(encoding="utf-8"))
 
 
 def choose_offers(offers: list[SavedOffer]) -> list[SavedOffer]:
@@ -289,52 +310,6 @@ def show_ats_check(saved: SavedOffer, wanted: SearchSettings) -> None:
         st.text(text)
 
 
-def show_extra_facts() -> None:
-    """True facts that the CV doesn't have. They are saved once, for every offer."""
-    facts = extra_facts.load()
-    with st.expander("My extra facts", expanded=facts == extra_facts.ExtraFacts()):
-        st.caption(
-            "Write only what is true and not in your CV yet, one fact per line. "
-            "Every new CV uses them. They stay on this computer, except that Gemini reads them "
-            "without your personal details. The links are never sent."
-        )
-        with st.form("extra-facts", border=False):
-            goal = st.text_input(
-                "What I'm looking for",
-                facts.goal,
-                placeholder="Final-year internship of 5 to 7 months, from February 2027",
-            )
-            languages = st.text_area(
-                "Languages", facts.languages, placeholder="French: fluent\nEnglish: B2"
-            )
-            certificates = st.text_area("Certificates", facts.certificates)
-            links = st.text_area("Links", facts.links, placeholder="example.github.io")
-            entries = dict(facts.entries)
-            try:
-                titles = documents.entry_titles()
-            except HunterError:
-                titles = []
-            for title in titles:
-                entries[title] = st.text_area(
-                    f"More about: {plain(title)}",
-                    facts.entries.get(title, ""),
-                    placeholder="Created 31 AWS resources with Terraform",
-                )
-            if not titles:
-                st.caption("After the first CV, you can add facts to each job and project here.")
-            if st.form_submit_button("Save my facts"):
-                extra_facts.save(
-                    extra_facts.ExtraFacts(
-                        goal=goal,
-                        languages=languages,
-                        certificates=certificates,
-                        links=links,
-                        entries={title: text for title, text in entries.items() if text.strip()},
-                    )
-                )
-                st.rerun()
-
-
 CV_LANGUAGES = {None: "Of the offer", "fr": "French", "en": "English"}
 
 
@@ -349,9 +324,9 @@ def show_application(saved: SavedOffer) -> None:
     st.write(
         "Gemini writes a CV and a cover letter for this offer, in its language. The CV gets a new "
         "headline and summary, clearer points, and the tools that your list of skills forgets. "
-        "It can only use your CV and your extra facts."
+        "It can only use your CV and the facts found in your pages."
     )
-    show_extra_facts()
+    show_facts()
     language = st.radio(
         "Language", list(CV_LANGUAGES), format_func=CV_LANGUAGES.get, horizontal=True
     )
@@ -359,6 +334,8 @@ def show_application(saved: SavedOffer) -> None:
     label = "Write both again" if cv or letter else "Write my CV and letter"
     if st.button(label, type="primary"):
         try:
+            with st.spinner("Looking for facts in your GitHub and portfolio..."):
+                autopilot.read_pages(lambda line: line.startswith("Warning") and st.warning(line))
             with st.spinner("Gemini is writing and checking your CV..."):
                 cv = documents.draft_cv(saved, language)
             forget(f"cv-{saved.id}-")
@@ -381,36 +358,14 @@ def show_application(saved: SavedOffer) -> None:
     st.download_button("Download my own CV", original.read_bytes(), original.name)
 
 
-def forget(start: str) -> None:
-    """Remove the old text of the fields when a new version is written."""
-    for key in list(st.session_state):
-        if str(key).startswith(start):
-            del st.session_state[key]
-
-
 def show_downloads(
     saved: SavedOffer, cv: documents.CvDraft | None, letter: documents.Draft | None
 ) -> None:
     # The tick is for this exact text, so it goes away after a change
     text = f"{cv.cv.model_dump_json() if cv else ''}{letter.text if letter else ''}"
     key = f"read-{saved.id}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
-    if not st.checkbox("I read every line, and everything is true.", key=key):
-        return
-    name = config.required_setting("CANDIDATE_NAME")
-    language = cv.cv.language if cv else "en"
-    ready = {}
-    if cv:
-        ready[f"CV {name}"] = ("CV", documents.cv_files(cv.cv))
-    if letter:
-        title = f"{'Lettre' if language == 'fr' else 'Letter'} {name}"
-        ready[title] = ("letter", documents.letter_files(letter.text, letter.letter.job_title))
-    for file_name, (what, files) in ready.items():
-        left, right = st.columns(2)
-        if "pdf" in files:
-            left.download_button(f"Download the {what} as PDF", files["pdf"], f"{file_name}.pdf")
-        else:
-            left.caption("Some characters only work in the Word file.")
-        right.download_button(f"Download the {what} as Word", files["docx"], f"{file_name}.docx")
+    if st.checkbox("I read every line, and everything is true.", key=key):
+        show_files(cv, letter)
 
 
 def show_written_cv(
@@ -521,6 +476,7 @@ def main() -> None:
             st.error(plain(str(error)))
             st.stop()
         show_search(store, wanted, ready)
+        show_daily_run(ready)
 
     offers = store.all()
     if not offers:
@@ -530,6 +486,30 @@ def main() -> None:
     if opened:
         show_documents(opened, wanted)
         return
+    answers, sending = autopilot.to_answer(store), autopilot.to_send(store)
+    views = {
+        "answer": f"Yes or no ({len(answers)})",
+        "send": f"To send ({len(sending)})",
+        "all": "All offers",
+    }
+    # Opened again after each answer, so the numbers can change but not the view
+    view = st.segmented_control(
+        "View",
+        list(views),
+        default="answer",
+        format_func=views.get,
+        key="view",
+        label_visibility="collapsed",
+    )
+    if view == "send":
+        show_sending(sending, store)
+    elif view == "all":
+        show_all(offers, store, wanted)
+    else:
+        show_question(answers, store)
+
+
+def show_all(offers: list[SavedOffer], store: Store, wanted: SearchSettings) -> None:
     chosen = choose_offers(offers)
     limit = st.session_state.setdefault("limit", PAGE_SIZE)
     st.caption(f"{len(chosen)} offers. Check each offer before you apply.")

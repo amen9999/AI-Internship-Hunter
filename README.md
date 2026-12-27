@@ -26,7 +26,15 @@ A Python app that finds the jobs or internships that fit your CV, in any field. 
 6. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It also knows your search and your other wishes. It gives each one a score from 0 to 100, a reason, the missing skills, the deadline and the start. A date is only kept if its exact words are in the offer, and an offer whose date has passed is closed.
 7. **Database:** every offer is saved, so Gemini reads it again only when your CV or your search changes.
 
-In the dashboard you sort the offers: interested, applied, or not for you. The app never applies by itself. This example uses invented offers:
+## Yes or no
+
+One click searches, checks and scores the offers, then writes the CV and the cover letter for the 3 best ones (score of 70 or more). The dashboard shows them one at a time, and you only answer **Yes**, **No** or **Later**.
+
+After a yes, you get the files, the application page, and the usual answers ready to copy. If the offer gives an email address for applications, a button opens your own email program with the message. **You always send the application yourself.** Most job sites forbid automatic applications and can block your account.
+
+On Windows, the dashboard can start this search every day and open when offers wait for you. A daily run searches only some of your countries, about 6 requests, to stay under the 200 free requests of JSearch each month.
+
+**All offers** has the full list, where you can sort by hand. This example uses invented offers:
 
 ![The dashboard: the search settings, and offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
 
@@ -36,12 +44,12 @@ For each offer, one button writes a CV and a cover letter together, in the langu
 
 - **CV:** a headline and summary for this offer, clearer points, the tools that your jobs and projects name but your list of skills forgets, and the parts that fit the offer first.
 - **Cover letter:** the app chooses the lines of your CV that fit the offer, and Gemini turns each one into a sentence. The app writes the rest itself, such as the greeting.
-- **Extra facts:** you can write once what your CV doesn't say, such as your languages, a certificate or a number about a project. Every new CV and letter can use it.
+- **Facts from your pages:** once a day, the app reads the public GitHub projects and the portfolio linked in your CV. It finds your languages, what you look for, and real numbers about your jobs and projects. Each fact keeps the words that prove it. When a project is not clearly the one in your CV, or was made by a team, the app asks you first.
 - **ATS check:** many companies store CVs in an applicant tracking system, which reads their text and searches words. The check shows which skills of the offer your CV has, writes in another way or misses, and what makes your file hard to read. It runs on your computer and gives no score, because each system is different.
 
 **Nothing should be invented.** Rules compare the names, numbers and claims of each new line with the line of the CV that it comes from. Then a second request to Gemini compares only these two lines. A line that fails is written again, and after a second failure your own words are kept, or the line is left out if it can't be translated. A missing skill is shown, and never added. You see each change next to your own words and can correct it before the download.
 
-Your name, contact details and links are added on your computer, and never sent to Gemini.
+Your name, contact details and links are added on your computer, and never sent to Gemini. They are also removed from the text of your public pages.
 
 ## Run it
 
@@ -91,6 +99,7 @@ Save your CV as `cv/original_cv.pdf` or `cv/original_cv.docx`, then:
 ```bash
 python main.py privacy                        # shows what Gemini will read, and sends nothing
 python main.py                                # runs every step with your saved search
+python main.py auto                           # the daily run: some countries, then the CV and letter
 python main.py --kind job --level junior --roles "Data Analyst" --countries France
 ```
 
@@ -113,6 +122,7 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 - For the same reason, a closed offer can still be shown. The dashboard marks the offers that could not be checked.
 - The words for an internship or a level are known in the main languages of the listed countries. The languages other than English and French have been tested less.
 - The list of known skills covers IT and common tools of other fields. The others are found by Gemini only.
+- Facts are only found on GitHub, on a `github.io` site and on websites linked in your CV. LinkedIn refuses to be read by a program.
 - The ATS check has not been compared with a real applicant tracking system.
 - The checks of the CV and the letter are strict but not perfect. Read and correct every line before you send them.
 - The new CV has one simple design, and not the one of your own CV. Columns are read one after the other when each one has a section title.
