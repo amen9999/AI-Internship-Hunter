@@ -1,0 +1,73 @@
+"""A whole project with an invented CV, and fake answers from the internet and Gemini."""
+
+import json
+
+import pytest
+from docx import Document
+
+from internship_hunter import config, gemini, pipeline, sources
+from internship_hunter.matching import Answer, Answers
+from internship_hunter.offers import Offer
+from internship_hunter.page import Page
+from internship_hunter.profile import CandidateProfile, Skill
+
+
+@pytest.fixture
+def project(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "load_settings", lambda: None)
+    monkeypatch.setattr(config, "CV_FOLDER", tmp_path / "cv")
+    for name in ("ANONYMIZED_CV_FILE", "PROFILE_FILE", "DATABASE_FILE"):
+        monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
+    monkeypatch.setenv("CANDIDATE_NAME", "Zoé Karoui")
+    monkeypatch.setenv("JSEARCH_API_KEY", "fake")
+    (tmp_path / "cv").mkdir()
+    document = Document()
+    document.add_paragraph("ZOE KAROUI - Student")
+    document.add_paragraph("+33 6 12 34 56 78")
+    document.add_table(1, 1).cell(0, 0).text = "Docker"
+    document.save(tmp_path / "cv" / "original_cv.docx")
+
+    found = [
+        Offer(title="DevOps Intern <script>", description="Docker", url="javascript:alert(1)"),
+        Offer(title="DevOps Engineer", description="5+ years of experience. Docker"),
+        Offer(
+            title="Cloud internship",
+            description="Docker, until 31/01/2020. " * 30,
+            url="https://e.com",
+        ),
+        Offer(title="Stage Cloud", description="Docker", url="https://example.com/?a=1&b=2"),
+    ]
+    monkeypatch.setattr(sources, "search_jsearch", lambda role, country: found)
+    monkeypatch.setattr(pipeline, "open_page", lambda url: Page("open", "Docker " * 200))
+    return tmp_path
+
+
+@pytest.fixture
+def prompts(monkeypatch):
+    """What was sent to Gemini. Offers get 90, 80, 70... in the order of the prompt."""
+    sent = []
+
+    def ask(prompt, answer_type):
+        sent.append(prompt)
+        if answer_type is CandidateProfile:
+            skill = Skill(name="Docker", category="tool", evidence="table")
+            return CandidateProfile(technical_skills=[skill])
+        pages = json.loads(prompt.split("PAGES:\n")[1])
+        return Answers(
+            offers=[
+                Answer(
+                    offer_id=page["offer_id"],
+                    is_single_offer=True,
+                    is_internship=True,
+                    score=90 - 10 * position,
+                    reason="Good *fit*",
+                    missing_skills=["Go"],
+                    deadline="2020-01-31",
+                    deadline_quote="31/01/2020",
+                )
+                for position, page in enumerate(pages)
+            ]
+        )
+
+    monkeypatch.setattr(gemini, "ask", ask)
+    return sent

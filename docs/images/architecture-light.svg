@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1070 470" width="1070" height="470" role="img" aria-labelledby="t d">
+<title id="t">How the internship hunter works</title>
+<desc id="d">The privacy step removes personal data from the CV. Gemini turns the anonymized text into a profile with skills. JSearch finds offers in 11 countries, or web searches when its limit is reached. Duplicates are removed and a filter keeps the internships. The matching compares the offers with the profile, first by skills and then with Gemini, and the dashboard shows the scores, reasons and deadlines. The offers are saved in a SQLite database.</desc>
+<style>
+svg{--panel:#f6f8fa;--card:#ffffff;--line:#d0d7de;--text:#1f2328;--mute:#59636e;--icon:#1f2328;--blue:#0969da;--green:#1a7f37;--purple:#8250df;--orange:#d9480f;--gray:#6e7781;--ontint:#ffffff}
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:var(--text)}
+.t{font-size:18px;font-weight:600}.h{font-size:16px;font-weight:600}.s{font-size:15px;fill:var(--mute)}.c{font-size:15px}
+.n{font-size:14px;font-weight:700;fill:var(--ontint)}
+.blue{fill:var(--blue)}.green{fill:var(--green)}.purple{fill:var(--purple)}.orange{fill:var(--orange)}
+@media (prefers-reduced-motion:reduce){.anim{display:none}}
+</style>
+<defs><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--blue)"/></marker><marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--green)"/></marker><marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--purple)"/></marker><marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--orange)"/></marker><marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--gray)"/></marker></defs>
+<path d="M220 92H276" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#a-blue)"/>
+<path d="M500 92H556" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#a-purple)"/>
+<path d="M780 92H836" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#a-blue)"/>
+<path d="M220 272H276" fill="none" stroke="var(--green)" stroke-width="2" marker-end="url(#a-green)"/>
+<path d="M500 272H556" fill="none" stroke="var(--green)" stroke-width="2" marker-end="url(#a-green)"/>
+<path d="M945 134V226" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#a-blue)"/>
+<path d="M780 272H836" fill="none" stroke="var(--green)" stroke-width="2" marker-end="url(#a-green)"/>
+<path d="M945 314V366" fill="none" stroke="var(--orange)" stroke-width="2" marker-end="url(#a-orange)"/>
+<rect x="20" y="50" width="200" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(34 66) scale(1.000)" fill="var(--blue)" d="M4 1h11l5 5v17H4zM7 9v2h10V9zm0 4v2h10v-2zm0 4v2h7v-2z"/>
+<text x="68" y="85" class="t" text-anchor="start">Your CV</text>
+<text x="34" y="117" class="s" text-anchor="start">PDF or Word</text>
+<rect x="280" y="50" width="220" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(294 66) scale(1.000)" fill="var(--purple)" d="M12 1a6 6 0 0 0-6 6v3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V7a6 6 0 0 0-6-6zm0 2.6A3.4 3.4 0 0 1 15.4 7v3H8.6V7A3.4 3.4 0 0 1 12 3.6zM12 14a1.8 1.8 0 0 1 .9 3.4V20h-1.8v-2.6A1.8 1.8 0 0 1 12 14z"/>
+<text x="328" y="85" class="t" text-anchor="start">Privacy step</text>
+<text x="294" y="117" class="s" text-anchor="start">removes personal data</text>
+<rect x="560" y="50" width="220" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(574 66) scale(1.000)" fill="var(--blue)" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/>
+<text x="608" y="85" class="t" text-anchor="start">Gemini</text>
+<text x="574" y="117" class="s" text-anchor="start">reads the CV</text>
+<rect x="840" y="50" width="210" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(854 66) scale(1.000)" fill="var(--blue)" d="M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM3 22c0-5 4-8 9-8s9 3 9 8z"/>
+<text x="888" y="85" class="t" text-anchor="start">Profile</text>
+<text x="854" y="117" class="s" text-anchor="start">skills with evidence</text>
+<rect x="20" y="230" width="200" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(34 246) scale(1.000)" fill="var(--green)" d="M10 2a8 8 0 1 0 4.900 14.300l5.400 5.400 1.800-1.800-5.400-5.400A8 8 0 0 0 10 2zm0 2.600a5.400 5.400 0 1 1 0 10.800 5.400 5.400 0 0 1 0-10.800z"/>
+<text x="68" y="265" class="t" text-anchor="start">Job search</text>
+<text x="34" y="297" class="s" text-anchor="start">JSearch or the web</text>
+<rect x="280" y="230" width="220" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(294 246) scale(1.000)" fill="var(--green)" d="M2 3h20v3l-8 8v8l-4-2.500v-5.500L2 6z"/>
+<text x="328" y="265" class="t" text-anchor="start">Filter</text>
+<text x="294" y="297" class="s" text-anchor="start">keeps internships</text>
+<rect x="560" y="230" width="220" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(574 246) scale(1.000)" fill="var(--green)" d="M21.678.521c-1.032-.92-2.28-.55-3.513.544a8.71 8.71 0 0 0-.547.535c-2.109 2.237-4.066 6.38-4.674 9.544.237.48.422 1.093.544 1.561a13.044 13.044 0 0 1 .164.703s-.019-.071-.096-.296l-.05-.146a1.689 1.689 0 0 0-.033-.08c-.138-.32-.518-.995-.686-1.289-.143.423-.27.818-.376 1.176.484.884.778 2.4.778 2.4s-.025-.099-.147-.442c-.107-.303-.644-1.244-.772-1.464-.217.804-.304 1.346-.226 1.478.152.256.296.698.422 1.186.286 1.1.485 2.44.485 2.44l.017.224a22.41 22.41 0 0 0 .056 2.748c.095 1.146.273 2.13.5 2.657l.155-.084c-.334-1.038-.47-2.399-.41-3.967.09-2.398.642-5.29 1.661-8.304 1.723-4.55 4.113-8.201 6.3-9.945-1.993 1.8-4.692 7.63-5.5 9.788-.904 2.416-1.545 4.684-1.931 6.857.666-2.037 2.821-2.912 2.821-2.912s1.057-1.304 2.292-3.166c-.74.169-1.955.458-2.362.629-.6.251-.762.337-.762.337s1.945-1.184 3.613-1.72C21.695 7.9 24.195 2.767 21.678.521m-18.573.543A1.842 1.842 0 0 0 1.27 2.9v16.608a1.84 1.84 0 0 0 1.835 1.834h9.418a22.953 22.953 0 0 1-.052-2.707c-.006-.062-.011-.141-.016-.2a27.01 27.01 0 0 0-.473-2.378c-.121-.47-.275-.898-.369-1.057-.116-.197-.098-.31-.097-.432 0-.12.015-.245.037-.386a9.98 9.98 0 0 1 .234-1.045l.217-.028c-.017-.035-.014-.065-.031-.097l-.041-.381a32.8 32.8 0 0 1 .382-1.194l.2-.019c-.008-.016-.01-.038-.018-.053l-.043-.316c.63-3.28 2.587-7.443 4.8-9.791.066-.069.133-.128.198-.194Z"/>
+<text x="608" y="265" class="t" text-anchor="start">Offers</text>
+<text x="574" y="297" class="s" text-anchor="start">saved in SQLite</text>
+<rect x="840" y="230" width="210" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(854 246) scale(1.000)" fill="var(--orange)" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/>
+<text x="888" y="265" class="t" text-anchor="start">Matching</text>
+<text x="854" y="297" class="s" text-anchor="start">skills, then Gemini</text>
+<rect x="840" y="370" width="210" height="84" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<path transform="translate(854 386) scale(1.000)" fill="var(--orange)" d="M16.673 11.32l6.862-3.618c.233-.136.554.12.442.387L20.463 17.1zm-8.556-.229l3.473-5.187c.203-.328.578-.316.793-.028l7.886 11.75zm-3.375 7.25c-.28 0-.835-.284-.993-.716l-3.72-9.46c-.118-.331.139-.614.48-.464l19.474 10.306c-.149.147-.453.337-.72.334z"/>
+<text x="888" y="405" class="t" text-anchor="start">Dashboard</text>
+<text x="854" y="437" class="s" text-anchor="start">scores and deadlines</text>
+<text x="20" y="400" class="s" text-anchor="start">Your PC keeps the CV and the results.</text>
+<text x="20" y="422" class="s" text-anchor="start">Gemini never gets the original file.</text>
+<circle class="anim" r="6" fill="var(--blue)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.0187;0.0625;1" path="M220 92H276"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.0187;0.0227;0.0585;0.0625;1"/></circle>
+<circle class="anim" r="6" fill="var(--purple)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.1250;0.1688;1" path="M500 92H556"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.1250;0.1290;0.1648;0.1688;1"/></circle>
+<circle class="anim" r="6" fill="var(--blue)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.2313;0.2750;1" path="M780 92H836"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.2313;0.2353;0.2710;0.2750;1"/></circle>
+<circle class="anim" r="6" fill="var(--blue)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3375;0.3937;1" path="M945 134V226"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.3375;0.3415;0.3897;0.3937;1"/></circle>
+<circle class="anim" r="6" fill="var(--green)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.4375;0.4813;1" path="M220 272H276"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.4375;0.4415;0.4773;0.4813;1"/></circle>
+<circle class="anim" r="6" fill="var(--green)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5437;0.5875;1" path="M500 272H556"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.5437;0.5477;0.5835;0.5875;1"/></circle>
+<circle class="anim" r="6" fill="var(--green)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6500;0.6937;1" path="M780 272H836"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.6500;0.6540;0.6897;0.6937;1"/></circle>
+<circle class="anim" r="6" fill="var(--orange)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.7750;0.8187;1" path="M945 314V366"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.7750;0.7790;0.8147;0.8187;1"/></circle>
+<rect class="anim" x="280" y="50" width="220" height="84" rx="10" fill="none" stroke="var(--purple)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.0625;0.0745;0.0950;0.1250;1"/></rect>
+<rect class="anim" x="560" y="50" width="220" height="84" rx="10" fill="none" stroke="var(--blue)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.1688;0.1808;0.2013;0.2313;1"/></rect>
+<rect class="anim" x="840" y="50" width="210" height="84" rx="10" fill="none" stroke="var(--blue)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.2750;0.2870;0.3075;0.3375;1"/></rect>
+<rect class="anim" x="840" y="230" width="210" height="84" rx="10" fill="none" stroke="var(--blue)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.3937;0.4057;0.4075;0.4375;1"/></rect>
+<rect class="anim" x="280" y="230" width="220" height="84" rx="10" fill="none" stroke="var(--green)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.4813;0.4933;0.5137;0.5437;1"/></rect>
+<rect class="anim" x="560" y="230" width="220" height="84" rx="10" fill="none" stroke="var(--green)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.5875;0.5995;0.6200;0.6500;1"/></rect>
+<rect class="anim" x="840" y="230" width="210" height="84" rx="10" fill="none" stroke="var(--orange)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.6937;0.7057;0.7450;0.7750;1"/></rect>
+<rect class="anim" x="840" y="370" width="210" height="84" rx="10" fill="none" stroke="var(--orange)" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.8187;0.8307;0.9075;0.9375;1"/></rect>
+</svg>

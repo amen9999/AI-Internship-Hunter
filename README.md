@@ -1,0 +1,86 @@
+# AI Internship Hunter
+
+[![CI](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-internship-hunter/actions/workflows/ci.yml)
+
+A Python app that finds Cloud and DevOps internships that fit your CV. It removes your personal details from the CV, searches job offers in 11 countries, keeps the internships, and lets Gemini score them and explain each score.
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-2-E92063?logo=pydantic&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-database-003B57?logo=sqlite&logoColor=white)
+![pytest](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the internships and a database saves them. The matching compares them with the profile and the dashboard shows the result." src="docs/images/architecture-light.svg">
+</picture>
+
+1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line.
+2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
+3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each role in each country, with the local word for "internship". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets.
+4. **Filter:** the job title decides first, so an internship that mentions "the engineering manager" is kept, and a job in an "international" company that asks for 5 years of experience is not.
+5. **Check:** the app opens the page of each offer and moves the closed ones to their own list.
+6. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It gives each one a score from 0 to 100, a reason, the missing skills, the deadline and the start. A date is only kept if its exact words are in the offer, and an offer whose date has passed is closed.
+7. **Database:** every offer is saved, so Gemini reads it only once.
+
+In the dashboard you sort the offers: interested, applied, or not for you. The app never applies by itself. This example uses invented offers:
+
+![The dashboard: offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
+
+## Run it
+
+You need Python 3.11 or newer, a [Gemini API key](https://aistudio.google.com/apikey) and a [JSearch key](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) from RapidAPI.
+
+**1. Install:**
+
+```bash
+git clone https://github.com/amen9999/ai-internship-hunter.git
+cd ai-internship-hunter
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env           # Windows: copy .env.example .env
+```
+
+**2. Fill in `.env`** with your two keys and your full name. The name is only used to remove it from the CV. A free [Tavily](https://app.tavily.com) key is optional.
+
+**3. Start the dashboard:**
+
+```bash
+streamlit run dashboard.py
+```
+
+Add your CV, check the text that Gemini will read, then click **Find new offers**. The dashboard only opens on your own computer.
+
+A search in all the countries makes 22 requests to JSearch. Choose a few countries to make fewer.
+
+### Without the dashboard
+
+Save your CV as `cv/original_cv.pdf` or `cv/original_cv.docx`, then:
+
+```bash
+python main.py privacy                        # shows what Gemini will read, and sends nothing
+python main.py --countries Tunisia France     # runs every step
+```
+
+The roles and countries are in [`config.py`](internship_hunter/config.py).
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests use an invented CV and fake answers, so they need no key. GitHub Actions runs them on every push.
+
+## Limitations
+
+- Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read the anonymized text before the first search.
+- School and company names stay in the text, because they are part of the profile.
+- Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch.
+- Some sites block the check, so an offer can still be closed. The dashboard shows which offers could not be checked.
+- The scores come from an AI model and can change a little between runs. Read the offer before you apply.
