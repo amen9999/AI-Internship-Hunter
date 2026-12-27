@@ -214,8 +214,8 @@ def test_the_program_writes_the_sentence_about_the_jobs(ask):
     ask({}, "fr", True, summary=["Étudiant en dernière année", "Je cherche un stage"])
     (summary,) = [block for block in write().blocks if block.kind == "summary"]
     assert summary.text == (
-        "Étudiant en dernière année. Expérience et projets\u00a0: Stagiaire web, Example (Python)\u00a0; "
-        "Plateforme GitOps (Docker, ArgoCD). Je cherche un stage."
+        "Étudiant en dernière année. Expérience et projets\u00a0: Stagiaire web, Example "
+        "(Python)\u00a0; Plateforme GitOps (Docker, ArgoCD). Je cherche un stage."
     )
 
 
