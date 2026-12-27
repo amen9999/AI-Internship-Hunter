@@ -15,6 +15,8 @@ from internship_hunter.text import fold
 
 MAX_SIZE = 3_000_000
 MAX_REDIRECTS = 6
+# A shorter page is not an offer: it is an error, or it needs a real browser
+MIN_TEXT = 300
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; internship-hunter)"}
 
 CLOSED = re.compile(
@@ -74,7 +76,9 @@ def read_page(document: html.HtmlElement, today: date) -> Page:
         element.drop_tree()
     text = "\n".join(" ".join(piece.split()) for piece in document.itertext() if piece.strip())
     closed = CLOSED.search(" ".join(fold(text).split())) or (last_days and max(last_days) < today)
-    return Page("closed" if closed else "open", text)
+    if closed:
+        return Page("closed", text)
+    return Page("open", text) if len(text) >= MIN_TEXT else Page("unknown")
 
 
 def _last_days(document: html.HtmlElement) -> Iterator[date]:

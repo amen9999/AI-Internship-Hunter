@@ -7,6 +7,7 @@ from lxml import html
 from internship_hunter.page import open_page, read_page
 
 DAY = date(2026, 12, 1)
+LONG_TEXT = "Stage à Paris. " * 30
 
 
 def state(body):
@@ -40,7 +41,11 @@ def test_finds_closed_offers(body):
     ],
 )
 def test_keeps_open_offers(body):
-    assert state(body) == "open"
+    assert state(body + f"<p>{LONG_TEXT}</p>") == "open"
+
+
+def test_a_page_without_an_offer_proves_nothing():
+    assert state("<h1>System Maintenance</h1><p>Please try again later.</p>") == "unknown"
 
 
 class Response:
@@ -59,7 +64,7 @@ class Response:
         pass
 
     def iter_content(self, size):
-        yield "<p>Stage à Paris</p>".encode()
+        yield f"<p>{LONG_TEXT}</p>".encode()
 
 
 @pytest.mark.parametrize(
@@ -69,7 +74,7 @@ def test_reads_the_answer_of_the_site(monkeypatch, status, expected):
     monkeypatch.setattr(requests, "get", lambda url, **options: Response(status))
     page = open_page("https://example.com/1", DAY)
     assert page.state == expected
-    assert page.text == ("Stage à Paris" if expected == "open" else "")
+    assert page.text == (LONG_TEXT.strip() if expected == "open" else "")
 
 
 def test_follows_redirects_but_not_to_a_private_address(monkeypatch):
