@@ -14,11 +14,11 @@ from job_hunter.fact_finder import (
     PageFact,
     Quote,
     _is_new,
-    _spoken,
     find_facts,
 )
 from job_hunter.letter import Verdict, Verdicts
 from job_hunter.online import Source
+from job_hunter.spoken import translate_language
 
 JOB = Entry(
     kind="experience",
@@ -185,7 +185,7 @@ def test_a_possible_deployment_is_not_a_fact(answer):
     ],
 )
 def test_languages_are_in_the_language_of_the_cv(text, language, result):
-    assert _spoken(text, language) == result
+    assert translate_language(text, language) == result
 
 
 def test_a_fact_without_a_name_or_number_can_be_new():

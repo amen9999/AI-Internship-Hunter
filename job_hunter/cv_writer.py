@@ -22,6 +22,7 @@ from job_hunter.letter import MAX_OFFER, check, language_rule, other_language, w
 from job_hunter.matching import has_skill
 from job_hunter.offers import Offer
 from job_hunter.outline import Lines, Outline, Section, join_lines
+from job_hunter.spoken import is_translated, translate_language
 from job_hunter.technologies import FRAMEWORKS, TECHNOLOGIES
 from job_hunter.text import fold
 
@@ -77,7 +78,9 @@ WORK_LABELS = {
 MONITORING = set("prometheus grafana loki alertmanager zabbix nagios datadog jaeger".split())
 MONITORING_LABEL = re.compile(r"monitoring|observab|supervision")
 # "Deployment of", where a CV in English says "Deployed"
-NOUN_FIRST = re.compile(r"^(?:\w+(?:ment|tion|sion)|set-?up|design) of\b", re.IGNORECASE)
+NOUN_FIRST = re.compile(
+    r"^(?:\w+(?:ment|tion|sion)|set-?up|design)(?: and \w+)? of\b", re.IGNORECASE
+)
 
 
 class Block(BaseModel):
@@ -215,6 +218,7 @@ class _Writer:
             (self._read(section) for section in outline.sections),
             key=lambda section: ORDER.index(section["kind"]),
         )
+        self.language_ids: list[int] = []
         self._add_extra_sections()
         if not extra.goals:
             for line in split(extra.goal):
@@ -301,6 +305,8 @@ class _Writer:
             ]
             if not entries:
                 continue
+            if name == "languages":
+                self.language_ids = [entry["id"] for entry in entries if entry["id"] is not None]
             same = (s for s in self.sections if pattern.search(fold(s["source"])))
             section = next(same, None)
             if section is None:
@@ -386,6 +392,12 @@ class _Writer:
             self.summary_ids.append(len(facts))
             texts[len(facts)] = sentence.text.strip()
             facts.append(self._proof(sentence.line_ids))
+
+        # The program knows the usual languages and levels, so nothing has to be checked
+        for number in self.language_ids:
+            text = translate_language(self.lines[number].text, self.language)
+            if is_translated(text, self.language):
+                texts[number] = facts[number].text = text
 
         not_proven = self._refused(texts, facts)
         nouns = {

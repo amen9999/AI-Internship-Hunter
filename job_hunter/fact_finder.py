@@ -24,6 +24,7 @@ from job_hunter.letter import (
 )
 from job_hunter.matching import COMMON_WORDS, has_skill
 from job_hunter.online import Source
+from job_hunter.spoken import translate_language
 from job_hunter.technologies import FRAMEWORKS, TECHNOLOGIES
 from job_hunter.text import fold
 
@@ -136,26 +137,6 @@ true facts on the page that would make this part of the CV stronger, the best fi
 
 # "It can deploy" doesn't say that it does
 OPTIONAL = re.compile(r"\b(?:can|could|will|planned|by hand|peut|pourra|prevue?s?)\b")
-# How a page in the other language writes a spoken language and its level
-SPOKEN = {
-    "arabic": "arabe",
-    "english": "anglais",
-    "french": "français",
-    "german": "allemand",
-    "spanish": "espagnol",
-    "italian": "italien",
-    "portuguese": "portugais",
-    "dutch": "néerlandais",
-    "turkish": "turc",
-    "chinese": "chinois",
-    "russian": "russe",
-    "native language": "langue maternelle",
-    "native": "langue maternelle",
-    "fluent": "courant",
-    "intermediate": "intermédiaire",
-    "beginner": "débutant",
-    "level": "niveau",
-}
 
 
 def find_facts(entries: list[Entry], sources: list[Source], cv: str) -> list[FoundFact]:
@@ -180,7 +161,7 @@ def find_facts(entries: list[Entry], sources: list[Source], cv: str) -> list[Fou
         text = with_articles(" ".join(text.split()).strip().rstrip("."))
         proof = "\n".join(quotes)
         if kind == "language":
-            text = _spoken(text, language)
+            text = translate_language(text, language)
         if kind == "entry" and OPTIONAL.search(fold(proof)):
             return
         if kind == "goal":
@@ -406,17 +387,6 @@ def _value(fact: FoundFact) -> int:
 
 def _stems(text: str) -> set[str]:
     return {word[:5] for word in re.findall(r"[^\W_]{4,}", fold(text))} - {"avec", "with"}
-
-
-def _spoken(text: str, language: str) -> str:
-    """ "Arabic: Native" is "Arabe : langue maternelle" in a French CV."""
-    other = SPOKEN if language == "fr" else {fold(fr): en for en, fr in SPOKEN.items()}
-    names = "|".join(sorted(other, key=len, reverse=True))
-    text = re.sub(rf"\b(?:{names})\b", lambda m: other[fold(m[0])], text, flags=re.IGNORECASE)
-    name, colon, level = (part.strip() for part in text.partition(":"))
-    if not colon:
-        return text
-    return f"{name[:1].upper()}{name[1:]}{' : ' if language == 'fr' else ': '}{level}"
 
 
 def _say_the_same(one: str, other: str) -> bool:
