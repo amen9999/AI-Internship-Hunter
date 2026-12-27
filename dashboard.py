@@ -4,7 +4,7 @@ import re
 
 import streamlit as st
 
-from internship_hunter import config, pipeline
+from internship_hunter import config, documents, pipeline
 from internship_hunter.cv_reader import FILE_NAME
 from internship_hunter.errors import HunterError
 from internship_hunter.matching import matched_skills
@@ -121,9 +121,15 @@ def show_actions(saved: SavedOffer, store: Store) -> None:
     def save_status() -> None:
         store.set_status(saved.id, st.session_state[key])
 
-    link, status = st.columns([1, 2])
+    link, prepare, status = st.columns([1, 1, 1])
     if saved.offer.url.lower().startswith(("https://", "http://")):
         link.link_button("Open the offer", saved.offer.url)
+    prepare.button(
+        "CV and letter",
+        key=f"documents-{saved.id}",
+        on_click=st.session_state.update,
+        args=({"documents_for": saved.id},),
+    )
     status.selectbox(
         "Status",
         list(STATUSES),
@@ -133,6 +139,62 @@ def show_actions(saved: SavedOffer, store: Store) -> None:
         on_change=save_status,
         label_visibility="collapsed",
     )
+
+
+def show_documents(saved: SavedOffer) -> None:
+    """The page that prepares the CV and the letter for one offer."""
+    st.button("← Back to the offers", on_click=st.session_state.pop, args=("documents_for",))
+    st.header(plain(saved.offer.title))
+    st.warning("These are drafts. Read and correct every line: the checks are not perfect.")
+    cv, letter = st.tabs(["CV", "Cover letter"])
+    with cv:
+        show_cv_draft(saved)
+    with letter:
+        show_letter_draft(saved)
+
+
+def show_cv_draft(saved: SavedOffer) -> None:
+    st.write(
+        "Same words as your CV, in a simple Word layout. The points that match this offer come "
+        "first, and its skills are in bold."
+    )
+    key = f"cv-{saved.id}"
+    if st.button("Prepare the CV"):
+        try:
+            with st.spinner("Working..."):
+                st.session_state[key] = documents.tailored_cv(saved)
+        except HunterError as error:
+            st.error(plain(str(error)))
+    if key in st.session_state:
+        st.download_button("Download the CV", st.session_state[key], f"cv-{saved.id}.docx")
+
+
+def show_letter_draft(saved: SavedOffer) -> None:
+    draft = documents.saved_draft(saved)
+    if st.button("Write it again" if draft else "Write a letter"):
+        try:
+            with st.spinner("Gemini is writing..."):
+                draft = documents.draft_letter(saved)
+            st.session_state.pop(f"letter-{saved.id}", None)
+        except HunterError as error:
+            st.error(plain(str(error)))
+    if draft is None:
+        return
+
+    text = st.text_area("Your letter", draft.text, height=380, key=f"letter-{saved.id}")
+    if text != draft.text:
+        documents.save_draft(saved, draft.model_copy(update={"text": text}))
+    if draft.letter.left_out:
+        with st.expander(f"{len(draft.letter.left_out)} sentences left out", expanded=True):
+            for sentence in draft.letter.left_out:
+                st.markdown(f"{plain(sentence.text)}  \n*{plain(sentence.reason)}*")
+    with st.expander("Where each fact comes from"):
+        for sentence in (s for p in draft.letter.paragraphs for s in p if s.quote):
+            source = "Your CV" if sentence.kind == "cv" else "The offer"
+            st.markdown(f"{plain(sentence.text)}  \n*{source}: {plain(sentence.quote)}*")
+    if st.checkbox("I read every line, and everything is true.", key=f"read-{saved.id}"):
+        word = documents.letter_to_word(text, saved.offer.title)
+        st.download_button("Download the letter", word, f"letter-{saved.id}.docx")
 
 
 def main() -> None:
@@ -147,6 +209,10 @@ def main() -> None:
     offers = store.all()
     if not offers:
         st.info("No offers yet. Add your CV, then click Find new offers.")
+        return
+    opened = next((o for o in offers if o.id == st.session_state.get("documents_for")), None)
+    if opened:
+        show_documents(opened)
         return
     chosen = choose_offers(offers)
     limit = st.session_state.setdefault("limit", PAGE_SIZE)

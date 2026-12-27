@@ -51,3 +51,33 @@ def test_explains_what_to_do_without_a_cv(project):
     app = open_dashboard()
     assert "No CV found" in app.warning[0].value
     assert "No offers yet" in app.info[0].value
+
+
+def test_prepares_a_cv_and_a_letter(project, prompts):
+    store = pipeline.open_store()
+    profile = pipeline.update_profile(print)
+    pipeline.search(["France"], store, print)
+
+    app = open_dashboard()
+    next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
+    button(app, "Prepare the CV").click().run()
+    button(app, "Write a letter").click().run()
+    assert not app.exception
+    assert not app.error
+    assert app.text_area[0].value == "I am a student."
+    assert any("NASA" in block.value for block in app.markdown)
+    for prompt in prompts:
+        assert "karoui" not in prompt.lower()
+
+    downloads = len(app.get("download_button"))
+    app.text_area[0].set_value("I am a cloud student.").run()
+    next(c for c in app.checkbox if "read every line" in c.label).check().run()
+    assert len(app.get("download_button")) == downloads + 1
+
+    button(app, "← Back to the offers").click().run()
+    assert not app.exception
+    number = store.all()[0].id
+    drafts = list((project / "generated").iterdir())
+    assert number and len(drafts) == 1
+    assert "I am a cloud student." in drafts[0].read_text(encoding="utf-8")
+    assert profile.cv_id in drafts[0].read_text(encoding="utf-8")

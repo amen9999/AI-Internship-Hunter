@@ -6,8 +6,10 @@ import pytest
 from docx import Document
 
 from internship_hunter import config, gemini, pipeline, sources
+from internship_hunter.letter import LetterAnswer, Sentence
 from internship_hunter.matching import Answer, Answers
 from internship_hunter.offers import Offer
+from internship_hunter.outline import OutlineAnswer, SectionAnswer
 from internship_hunter.page import Page
 from internship_hunter.profile import CandidateProfile, Skill
 
@@ -16,8 +18,9 @@ from internship_hunter.profile import CandidateProfile, Skill
 def project(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "load_settings", lambda: None)
     monkeypatch.setattr(config, "CV_FOLDER", tmp_path / "cv")
-    for name in ("ANONYMIZED_CV_FILE", "PROFILE_FILE", "DATABASE_FILE"):
+    for name in ("ANONYMIZED_CV_FILE", "PROFILE_FILE", "DATABASE_FILE", "OUTLINE_FILE"):
         monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
+    monkeypatch.setattr(config, "DRAFTS_FOLDER", tmp_path / "generated")
     monkeypatch.setenv("CANDIDATE_NAME", "Zoé Karoui")
     monkeypatch.setenv("JSEARCH_API_KEY", "fake")
     (tmp_path / "cv").mkdir()
@@ -52,6 +55,12 @@ def prompts(monkeypatch):
         if answer_type is CandidateProfile:
             skill = Skill(name="Docker", category="tool", evidence="table")
             return CandidateProfile(technical_skills=[skill])
+        if answer_type is OutlineAnswer:
+            return OutlineAnswer(sections=[SectionAnswer(title_line=2, kind="skills", entries=[])])
+        if answer_type is LetterAnswer:
+            good = Sentence(text="I am a student.", kind="cv", quote="[NAME] - Student")
+            bad = Sentence(text="I worked at NASA.", kind="cv", quote="[NAME] - Student")
+            return LetterAnswer(paragraphs=[[good, bad]])
         pages = json.loads(prompt.split("PAGES:\n")[1])
         return Answers(
             offers=[

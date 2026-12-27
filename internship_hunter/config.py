@@ -12,6 +12,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CV_FOLDER = PROJECT_ROOT / "cv"
 DATA_FOLDER = PROJECT_ROOT / "data"
 
+OUTLINE_FILE = DATA_FOLDER / "cv_outline.json"
+DRAFTS_FOLDER = PROJECT_ROOT / "generated"
+
 ANONYMIZED_CV_FILE = DATA_FOLDER / "anonymized_cv.txt"
 PROFILE_FILE = DATA_FOLDER / "candidate_profile.json"
 DATABASE_FILE = DATA_FOLDER / "offers.db"
