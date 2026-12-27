@@ -9,6 +9,7 @@ from job_hunter.letter import (
     Rewritten,
     Verdict,
     Verdicts,
+    join_facts,
     problem,
     unnamed,
     write_letter,
@@ -280,3 +281,15 @@ def test_another_project_needs_its_name():
     assert list(unnamed(texts, facts)) == [1]
     texts[1] = "Dans le projet Pipeline Automatisé, j'ai mis en place Prometheus."
     assert not unnamed(texts, facts)
+
+
+def test_two_facts_of_one_job_make_one_sentence():
+    facts = [
+        Fact(text="Terraform", context="Intern, Example"),
+        Fact(text="CloudWatch", context="Intern, Example"),
+        Fact(text="Docker", context="Shop"),
+        Fact(text="Degree"),
+        Fact(text="Course"),
+    ]
+    texts = [fact.text for fact in join_facts(facts)]
+    assert texts == ["Terraform\nCloudWatch", "Docker", "Degree", "Course"]

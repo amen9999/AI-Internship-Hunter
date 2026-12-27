@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 import streamlit as st
 
-from job_hunter import ats, autopilot, config, documents, extra_facts, pipeline, review
+from job_hunter import autopilot, config, documents, extra_facts, review
 from job_hunter.errors import HunterError
 from job_hunter.extra_facts import FoundFact
 from job_hunter.store import SavedOffer, Store
@@ -23,6 +23,19 @@ def forget(start: str) -> None:
             del st.session_state[key]
 
 
+def scroll_to_top(page: str) -> None:
+    """Streamlit keeps the position after a click, so the next offer would open at its end."""
+    if st.session_state.get("shown_page") == page:
+        return
+    st.session_state["shown_page"] = page
+    st.html(
+        # The name of the page makes the browser run it again
+        f"<script>/* {re.sub(r'[^a-z0-9-]', '', page)} */"
+        "document.querySelector('[data-testid=\"stMain\"]')?.scrollTo(0, 0);</script>",
+        unsafe_allow_javascript=True,
+    )
+
+
 def show_question(waiting: list[SavedOffer], store: Store) -> None:
     """One offer at a time, with its CV and letter ready."""
     if not waiting:
@@ -37,6 +50,7 @@ def show_question(waiting: list[SavedOffer], store: Store) -> None:
     saved = next(saved for saved in waiting if saved.id not in skipped)
     cv, letter = documents.saved_cv(saved), documents.saved_draft(saved)
 
+    scroll_to_top(f"question-{saved.id}")
     show_summary(saved)
     refused = [block for block in cv.cv.blocks if block.refused]
     if refused or letter.letter.left_out:
@@ -54,8 +68,10 @@ def show_question(waiting: list[SavedOffer], store: Store) -> None:
     with right.container(border=True):
         show_review(saved)
 
+    name = " · ".join(plain(part) for part in (saved.offer.title, saved.offer.company) if part)
     st.markdown(
-        "**Do you want to apply?** Yes means that you read both, and that all of it is true."
+        f"**Do you want to apply?** {name}  \n"
+        "Yes means that you read both, and that all of it is true."
     )
     yes, no, later, correct = st.columns(4)
     yes.button(
@@ -89,20 +105,10 @@ def show_question(waiting: list[SavedOffer], store: Store) -> None:
     )
 
 
-def offer_words(saved: SavedOffer, cv: str) -> list[ats.Word]:
-    profile = pipeline.saved_profile()
-    skills = [skill.name for skill in profile.profile.technical_skills] if profile else []
-    asked = []
-    if saved.assessment:
-        skills += saved.assessment.missing_skills
-        asked = saved.assessment.asked_skills
-    return ats.important_words(saved.offer, asked, skills, cv)
-
-
 def show_ats(saved: SavedOffer, cv: documents.CvDraft) -> None:
     """What the software of a recruiter finds in the new CV."""
     st.markdown("**ATS check of the new CV**")
-    words = offer_words(saved, documents.cv_text(cv.cv))
+    words = documents.offer_words(saved, documents.cv_text(cv.cv))
     same = [word.name for word in words if word.state == "same"]
     if words:
         st.write(f"{len(same)} of {len(words)} skills of the offer are in the CV.")
@@ -138,20 +144,23 @@ def show_review(saved: SavedOffer) -> None:
                 st.error(plain(str(error)))
             else:
                 st.rerun()
-    if not found:
+    if not current:
         return
     opinion = found.review
     st.markdown(f"{VERDICTS[opinion.verdict]}: {plain(opinion.summary)}")
-    for title, strong, weak in (
-        ("CV", opinion.cv_strong, opinion.cv_weak),
-        ("Letter", opinion.letter_strong, opinion.letter_weak),
-    ):
-        lines = [f"- ✅ {plain(text)}" for text in strong] + [f"- ⚠️ {plain(text)}" for text in weak]
-        st.markdown(f"*{title}*\n" + "\n".join(lines))
+    first = [*opinion.cv_weak[:1], *opinion.letter_weak[:1]]
+    st.markdown("\n".join(f"- ⚠️ {plain(text)}" for text in first))
     if opinion.to_check:
-        st.markdown(
-            "*Check before you send*\n" + "\n".join(f"- {plain(t)}" for t in opinion.to_check)
-        )
+        lines = [f"- {plain(text)}" for text in opinion.to_check]
+        st.markdown("*Check before you send*\n" + "\n".join(lines))
+    with st.expander("All strong and weak points"):
+        for title, strong, weak in (
+            ("CV", opinion.cv_strong, opinion.cv_weak),
+            ("Letter", opinion.letter_strong, opinion.letter_weak),
+        ):
+            lines = [f"- ✅ {plain(text)}" for text in strong]
+            lines += [f"- ⚠️ {plain(text)}" for text in weak]
+            st.markdown(f"*{title}*\n" + "\n".join(lines))
     st.caption(
         "This is the opinion of an AI. It can be wrong, and another run can say more or less."
     )
@@ -222,6 +231,7 @@ def show_sending(waiting: list[SavedOffer], store: Store) -> None:
         key=f"sending-choice-{chosen}",
     )
     saved = next(saved for saved in waiting if saved.id == number)
+    scroll_to_top(f"send-{saved.id}")
     cv, letter = documents.saved_cv(saved), documents.saved_draft(saved)
     st.subheader(plain(saved.offer.title))
 
@@ -248,7 +258,8 @@ def show_sending(waiting: list[SavedOffer], store: Store) -> None:
             st.code(answer, language=None, wrap_lines=True)
         if letter:
             st.caption("Letter")
-            st.code(letter.text, language=None, wrap_lines=True)
+            name = config.required_setting("CANDIDATE_NAME")
+            st.code(f"{letter.text}\n{name}", language=None, wrap_lines=True)
 
     st.markdown("**3. Tell the app**")
     sent, back = st.columns(2)

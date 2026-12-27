@@ -78,7 +78,9 @@ class Letter(BaseModel):
 
 
 RULES = """
-- Write one sentence for each fact, in the first person, simple and natural.
+- Write each fact in the first person, simple and natural, as a person would say it. When a fact has
+  two lines, link them in one sentence, or in two sentences where the second one goes on with the
+  first: "I deployed ... with Terraform, and I set up its monitoring with CloudWatch".
 - Say only what the fact says. Never add a level, number, result, purpose, user, client, quality
   or responsibility, and never make it sound better.
 - Keep the names of technologies, companies and projects as they are. You don't need to use all
@@ -92,7 +94,8 @@ RULES = """
 - When the context changes, the sentence must say the new name: a tool of a school project must
   not look like a tool of the job before it.
 - In English, use American spelling.
-- Studies that go on: "I have been studying ... since 2024" or "J'étudie ... depuis 2024".
+- Studies that go on: "I have been studying ... since 2024" or "J'étudie
+  l'informatique à l'Université ... depuis 2024". Never copy a title with its dash.
 - The sentences follow each other in the letter: don't start them all in the same way.
 """
 
@@ -221,6 +224,7 @@ def write_letter(
     language: Literal["fr", "en"] | None = None,
 ) -> Letter:
     """`language` is the one of the offer, unless another one is given."""
+    facts = join_facts(facts)
     page = f"{offer.title}\n{offer.company}\n{offer.location}\n{offer.description[:MAX_OFFER]}"
     items = [
         {"fact": number, "context": fact.name or fact.context, "text": fact.text}
@@ -236,7 +240,8 @@ def write_letter(
         answer = answer.model_copy(update={"language": language})
     texts = _by_fact(answer.sentences, range(len(facts)))
     not_proven = check(texts, facts, answer.language)
-    refused = unnamed(texts, facts) | not_proven
+    style = {n: "A title with its dash is not a sentence." for n, t in texts.items() if " — " in t}
+    refused = style | unnamed(texts, facts) | not_proven
     if refused:
         again = [
             {**items[number], "refused": texts[number], "reason": reason}
@@ -281,7 +286,7 @@ def build_letter(
             continue
         left_out.append(LeftOut(text=texts[number], proof=fact.proof(), reason=refused[number]))
         if answer.same_language_as_cv:
-            line = fact.text.rstrip(". ")
+            line = " ; ".join(text.rstrip(". ") for text in fact.text.split("\n"))
             used[number] = (
                 phrases["from_cv"].format(context=fact.context, text=line)
                 if fact.context
@@ -297,11 +302,12 @@ def build_letter(
     title, task = answer.job_title.strip(), answer.main_task.strip(" .;")
     title = title if title and _flat(title) in page else offer.title
     company = phrases["company"].format(name=offer.company) if offer.company else ""
-    body = " ".join(used[number] for number in used)
+    used = {number: _with_article(text) for number, text in used.items()}
+    body = " ".join(used.values())
     others = [skill for skill in skills if not has_skill(skill, body)][:MAX_SKILLS]
 
     last = []
-    if len(task.split()) >= 3 and _flat(task) in page and not other_language(task, answer.language):
+    if len(task.split()) >= 3 and _flat(task) in page and _is_in(task, answer.language):
         last.append(phrases["task"].format(task=" ".join(task.split())))
     sentences = [Sentence(text=text, proof=facts[n].proof()) for n, text in used.items()]
     if availability:
@@ -458,6 +464,31 @@ def _skills_sentence(skills: list[str], phrases: dict[str, str]) -> str:
         return ""
     phrase = phrases["skill" if len(skills) == 1 else "skills"]
     return phrase.format(skills=_join(skills, phrases["and"]))
+
+
+def join_facts(facts: list[Fact]) -> list[Fact]:
+    """One fact for each job or project, so that the letter doesn't read like a list."""
+    result: list[Fact] = []
+    for fact in facts:
+        if result and fact.context and result[-1].context == fact.context:
+            text = f"{result[-1].text}\n{fact.text}"
+            result[-1] = result[-1].model_copy(update={"text": text})
+        else:
+            result.append(fact)
+    return result
+
+
+def _with_article(text: str) -> str:
+    """Gemini often forgets the article in "à l'Université"."""
+    return re.sub(r"\bà (?=Université\b)", "à l'", text)
+
+
+def _is_in(text: str, language: str) -> bool:
+    """Surer than other_language: a text without any common word is refused too."""
+    words = re.findall(r"[a-z]+", fold(text))
+    return any(word in COMMON_WORDS[language] for word in words) and not other_language(
+        text, language
+    )
 
 
 def other_language(text: str, language: str) -> bool:

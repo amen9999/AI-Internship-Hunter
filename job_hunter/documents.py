@@ -13,12 +13,12 @@ from tempfile import TemporaryDirectory
 from pydantic import BaseModel, ValidationError
 
 from job_hunter import config, extra_facts, settings
-from job_hunter.ats import Check, reading_checks
+from job_hunter.ats import Check, Word, important_words, reading_checks
 from job_hunter.cv_design import letter_to_pdf, letter_to_word, to_pdf, to_word
 from job_hunter.cv_reader import find_cv, read_cv
 from job_hunter.cv_writer import WrittenCV, write_cv
 from job_hunter.errors import HunterError
-from job_hunter.fact_finder import FINDER_VERSION, Entry, find_facts
+from job_hunter.fact_finder import FINDER_VERSION, MY_SEARCH, Entry, find_facts
 from job_hunter.facts import choose_facts, find_availability
 from job_hunter.letter import Letter, write_letter
 from job_hunter.matching import matched_skills
@@ -124,7 +124,7 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
         sources.insert(0, Source(name=extra_facts.YOU, text=saved.note))
     goal = _goal_of_search()
     if goal:
-        sources.insert(0, Source(name="My search", text=goal))
+        sources.insert(0, Source(name=MY_SEARCH, text=goal))
     hidden = [
         source.model_copy(
             update={
@@ -207,6 +207,16 @@ def cv_files(cv: WrittenCV) -> dict[str, bytes]:
     except HunterError:
         pass
     return files
+
+
+def offer_words(saved: SavedOffer, cv: str) -> list[Word]:
+    profile = saved_profile()
+    skills = [skill.name for skill in profile.profile.technical_skills] if profile else []
+    asked = []
+    if saved.assessment:
+        skills += saved.assessment.missing_skills
+        asked = saved.assessment.asked_skills
+    return important_words(saved.offer, asked, skills, cv)
 
 
 def reading_problems(cv: WrittenCV) -> list[Check]:

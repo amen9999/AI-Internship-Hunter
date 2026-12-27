@@ -21,10 +21,15 @@ MAX_PREPARED = 3
 # 6 requests a day stay under the 200 of a month of the free JSearch plan
 REQUESTS_PER_DAY = 6
 
-APPLY_WORDS = re.compile(
-    r"\bcv\b|resume|candidat|postul|appl(?:y|ication)|envoy|send|bewerb|lebenslauf|contact"
+# The words just before the address, in the same sentence
+APPLY_TO = re.compile(
+    r"(?:envoye[rz]|envoi|adresse[rz]|transmet\w*|postule[rz]|candidat\w* (?:a|par|sur)|send|submit"
+    r"|apply|applications? (?:to|by)|bewerb\w*|enviar?|inviare?)\b[^.!?\n]{0,100}$"
 )
-NOT_FOR_APPLICATIONS = re.compile(r"no-?reply|privacy|dpo|rgpd|gdpr|support|abuse|press")
+OTHER_CONTACT = re.compile(
+    r"handicap|disab|accommodation|accompagnement|amenagement|unsubscribe|desabonn|desinscri"
+    r"|no-?reply|privacy|dpo|rgpd|gdpr|support|abuse|press|complain|reclamation"
+)
 
 
 def run(settings: SearchSettings, store: Store, log: Log, every_day: bool = False) -> int:
@@ -128,9 +133,9 @@ def write_both(saved: SavedOffer, language: str | None = None) -> None:
 def application_email(description: str) -> str:
     """The address where the offer asks to send the application, if it gives one."""
     text = fold(description)
-    for match in EMAIL.finditer(description):
-        address = match.group().rstrip(".")
-        near = text[max(0, match.start() - 200) : match.end() + 60]
-        if APPLY_WORDS.search(near) and not NOT_FOR_APPLICATIONS.search(address.lower()):
-            return address
+    for match in EMAIL.finditer(text):
+        before = text[max(0, match.start() - 160) : match.start()]
+        near = text[max(0, match.start() - 160) : match.end() + 80]
+        if APPLY_TO.search(before) and not OTHER_CONTACT.search(near):
+            return match.group().rstrip(".")
     return ""

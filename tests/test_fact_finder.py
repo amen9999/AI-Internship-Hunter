@@ -10,7 +10,10 @@ from job_hunter.fact_finder import (
     FactAnswer,
     FinderAnswer,
     GoalAnswer,
+    PageAnswer,
+    PageFact,
     Quote,
+    _is_new,
     find_facts,
 )
 from job_hunter.letter import Verdict, Verdicts
@@ -64,7 +67,17 @@ def answer(monkeypatch):
 
         def ask(prompt, kind, model=None):
             if kind is FinderAnswer:
-                return result
+                # Its pages are only "My search" and the portfolio
+                facts = [f for f in result.facts if f.source_id < 2]
+                return result.model_copy(update={"facts": facts})
+            if kind is PageAnswer:
+                facts = [
+                    PageFact(text=f.text, quote=f.quote)
+                    for f in result.facts
+                    if f"{ENTRIES[f.entry_id].text}\n" in prompt
+                    and prompt.endswith(SOURCES[f.source_id].text)
+                ]
+                return PageAnswer(facts=facts)
             items = json.loads(prompt.split("SENTENCES:\n")[1])
             return Verdicts(
                 verdicts=[
@@ -139,6 +152,12 @@ def test_a_fact_must_be_about_the_right_job(answer, entry, source, quote, text, 
 def test_the_second_check_can_refuse_a_fact(answer):
     text = "Déploiement de 5 applications"
     assert answer(refused=[text], facts=[fact(JOB, "gitops", "5 applications", text)]) == []
+
+
+def test_a_line_that_repeats_the_cv_is_left_out():
+    known = "Observability\nCentralisé les logs avec Loki afin de simplifier le diagnostic"
+    assert not _is_new("Centralisation des logs avec Grafana Alloy et Loki", known)
+    assert _is_new("Envoi des alertes par email avec Alertmanager", known)
 
 
 def test_only_two_facts_for_each_job_are_ticked(answer):

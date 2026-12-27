@@ -78,6 +78,9 @@ def test_the_daily_run_searches_all_the_countries_in_a_few_days(project):
         ("Apply online. Questions about your data: privacy@example.org", ""),
         ("Our office: info@example.org", ""),
         ("No address", ""),
+        ("Pour votre candidature, contactez notre référent Mission Handicap : h@example.org", ""),
+        ("Contact us: info@example.org to unsubscribe", ""),
+        ("Envoyez votre CV. Nos bureaux : info@example.org", ""),
     ],
 )
 def test_finds_the_address_for_applications(text, address):

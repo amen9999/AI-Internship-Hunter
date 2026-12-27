@@ -13,8 +13,8 @@ from job_hunter.errors import HunterError
 from job_hunter.matching import matched_skills
 from job_hunter.screens import (
     forget,
-    offer_words,
     plain,
+    scroll_to_top,
     show_facts,
     show_files,
     show_question,
@@ -259,6 +259,7 @@ def show_actions(saved: SavedOffer, store: Store) -> None:
 def show_documents(saved: SavedOffer, wanted: SearchSettings) -> None:
     """The page that prepares the CV and the letter for one offer."""
     st.button("← Back to the offers", on_click=st.session_state.pop, args=("documents_for",))
+    scroll_to_top(f"documents-{saved.id}")
     st.header(plain(saved.offer.title))
     application, check = st.tabs(["CV and letter", "ATS check"])
     with application:
@@ -281,7 +282,7 @@ def show_ats_check(saved: SavedOffer, wanted: SearchSettings) -> None:
         st.warning(plain(str(error)))
         return
     st.subheader("The words of the offer")
-    words = offer_words(saved, text)
+    words = documents.offer_words(saved, text)
     same = [word.name for word in words if word.state == "same"]
     missing = [word.name for word in words if word.state == "missing"]
     if not words:
@@ -425,7 +426,7 @@ def tidy(text: str) -> str:
 
 def show_progress(saved: SavedOffer, before: str, after: str) -> None:
     """How many skills of the offer an ATS finds in the original CV and in the new one."""
-    old, new = offer_words(saved, before), offer_words(saved, after)
+    old, new = documents.offer_words(saved, before), documents.offer_words(saved, after)
     if not old:
         return
     count = [sum(word.state == "same" for word in words) for words in (old, new)]
