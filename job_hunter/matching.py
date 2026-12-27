@@ -99,6 +99,15 @@ COMMON_WORDS = set(
 )
 
 
+def company_in_title(offer: Offer) -> str:
+    """ "SQLI" in "DevOps Internship at SQLI | Jobs", when the page has this name too."""
+    match = re.search(
+        r"\b(?:at|chez) ([A-Z][\w&.'’-]*(?: [A-Z&][\w&.'’-]*){0,3})(?=\s*(?:$|[|,(–—-]))",
+        offer.title,
+    )
+    return match[1] if match and has_skill(match[1], offer.description) else ""
+
+
 def field_words(roles: list[str]) -> set[str]:
     """ "cloud" for "Cloud Engineer". A title such as "Manager" keeps all its words."""
     found = set()
@@ -143,7 +152,8 @@ For every page, give:
   If several starts are possible, give the last one.
 - start_quote: the exact words of the page that give this start, with the year, or null.
 - title: the job title, exactly as written in the text of the page, or null.
-- company and location: as written on the page, or null.
+- company and location: as written on the page, or null. The company is the employer, often in
+  the title of the page, and never the website that shows the offer.
 
 STRICT RULES:
 1. Use only the profile and the text of the pages. Never invent a skill, a requirement or a date.
@@ -214,7 +224,7 @@ def _checked(offer: Offer, answer: Answer) -> tuple[Offer, Assessment]:
         update={
             # An offer without a company comes from a web page, and its title is the page's title
             "title": offer.title if offer.company else found(answer.title) or offer.title,
-            "company": offer.company or found(answer.company),
+            "company": offer.company or found(answer.company) or company_in_title(offer),
             "location": offer.location or found(answer.location),
         }
     )

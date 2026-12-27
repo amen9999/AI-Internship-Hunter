@@ -45,7 +45,8 @@ def important_words(offer: Offer, asked: list[str], skills: list[str], cv: str) 
     """
     page = f"{offer.title}\n{offer.description}"
     found: dict[str, Word] = {}
-    for skill in asked or [*skills, *TECHNOLOGIES]:
+    in_title = [skill for skill in ("DevOps", *TECHNOLOGIES) if has_skill(skill, offer.title)]
+    for skill in [*in_title, *asked] if asked else [*skills, *TECHNOLOGIES]:
         places = skill_places(skill, page)
         if not places:
             continue

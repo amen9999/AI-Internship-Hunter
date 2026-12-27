@@ -4,7 +4,15 @@ import pytest
 
 from job_hunter import gemini
 from job_hunter.errors import HunterError
-from job_hunter.matching import Answer, Answers, assess, field_words, has_skill, relevance
+from job_hunter.matching import (
+    Answer,
+    Answers,
+    assess,
+    company_in_title,
+    field_words,
+    has_skill,
+    relevance,
+)
 from job_hunter.offers import Offer
 from job_hunter.profile import CandidateProfile, Skill, add_known_technologies
 from job_hunter.settings import SearchSettings
@@ -145,3 +153,13 @@ def test_gemini_knows_the_search(monkeypatch):
     assert "- other wishes: At night" in prompts[0]
     assert "is_wanted: true for an internship" in prompts[1]
     assert "level:" not in prompts[1]
+
+
+def test_finds_the_company_in_the_title_of_the_page():
+    def company(title, page="SQLI recrute"):
+        return company_in_title(Offer(title=title, description=page))
+
+    assert company("DevOps Internship at SQLI") == "SQLI"
+    assert company("Stage DevOps chez SQLI | Jobs") == "SQLI"
+    assert company("DevOps Internship at SQLI", "Another page") == ""
+    assert company("Work at home") == ""

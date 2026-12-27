@@ -196,3 +196,11 @@ def test_explains_a_character_that_the_pdf_cannot_show(ask):
 )
 def test_translates_dates(dates, language, result):
     assert translate_dates(dates, language) == result
+
+
+def test_a_summary_never_has_raw_lines_of_the_cv(ask):
+    pasted = "Stagiaire web, Example juil. – août 2026\nMise en place de tests avec Python"
+    sent = ask({}, "fr", True, summary=[pasted])
+    (summary,) = [block for block in write().blocks if block.kind == "summary"]
+    assert summary.text == "Étudiant en dernière année. Je cherche un stage."
+    assert any("It is a copy of lines" in prompt for prompt in sent)

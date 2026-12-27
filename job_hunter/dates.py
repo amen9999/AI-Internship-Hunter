@@ -32,3 +32,11 @@ def translate_dates(dates: str, language: str) -> str:
     for match in reversed(list(re.finditer(_NOW, fold(dates)))):
         dates = dates[: match.start()] + now + dates[match.end() :]
     return dates
+
+
+def split_dates(title: str) -> tuple[str, str]:
+    """ "Intern, Example June 2026" is "Intern, Example" and "June 2026"."""
+    dates = DATES_AT_END.search(fold(title))
+    if not dates:
+        return title, ""
+    return title[: dates.start()].rstrip(" ,|(–—-"), title[dates.start(1) : dates.end(1)]
