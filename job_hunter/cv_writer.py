@@ -27,6 +27,8 @@ from job_hunter.text import fold
 
 Language = Literal["fr", "en"]
 MAX_SUMMARY = 4
+# For one sentence of the summary
+MAX_WORDS = 45
 
 ORDER = ["skills", "experience", "projects", "education", "other"]
 TITLES = {
@@ -114,7 +116,8 @@ class _Line(BaseModel):
 RULES = """
 - Say only what the line says. Never add a tool, level, number, result, purpose, user, client,
   quality or responsibility, and never make it sound more important.
-- Keep every fact, name, technology and number of the line. Keep names as they are.
+- Keep every fact, name, technology, number and purpose ("afin de ...") of the line. Keep names
+  as they are.
 - Use a word of the offer only when it means the same as the word of the line.
 - point: start with the action, without "I", and without a dot at the end. In English, use the
   past tense for every point, such as "Deployed" or "Set up", never "Deployment of", and
@@ -134,9 +137,11 @@ Improve a CV for one job offer. You get numbered lines of the CV, and the offer.
   1. Who the candidate is, with every fact of the summary lines: the year of study, the school,
      the field. "Élève ingénieur en dernière année à ..., spécialisé en ..." or "Final-year
      engineering student at ..., specialized in ...".
-  2. The jobs and projects that fit this offer best, with the main tools: "Expérience de ... avec
-     ... lors d'un stage chez ..." or "Hands-on work with ... during an internship at ...". Name
-     each tool with the job or project that used it. Two jobs are two internships, not one.
+  2. The 2 or 3 jobs or projects that are the closest to the tasks of this offer, in 15 to 30
+     words, with 3 to 5 tools or methods of the offer in all. For an offer about CI/CD, name the
+     CI/CD project. "Expérience de ... avec ... lors d'un stage chez ..., et de ... dans le projet
+     ..." or "Hands-on work with ... during an internship at ..., and with ... in the ... project".
+     Name each tool with the job or project that used it. Two jobs are two internships, not one.
   3. What the candidate looks for, with every fact: the kind of job, the length and the start.
      "Recherche un stage de fin d'études ..." or "Looking for a final-year internship ...".
 - lines: every line of kind title, label, point and text, written in that language. Reword the
@@ -406,6 +411,11 @@ class _Writer:
             number: "It is not translated."
             for number in same
             if not self.same_language and other_language(texts[number], self.language)
+        }
+        refused |= {
+            number: f"It is too long. Write at most {MAX_WORDS} words, with fewer tools."
+            for number, text in texts.items()
+            if number in self.summary_ids and len(text.split()) > MAX_WORDS
         }
         refused |= {
             number: "It is a copy of lines of the CV, not a sentence."

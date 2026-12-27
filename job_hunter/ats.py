@@ -52,7 +52,7 @@ def important_words(offer: Offer, asked: list[str], skills: list[str], cv: str) 
             continue
         names = list(dict.fromkeys(page[start:end] for start, end in places))
         # Two skills can be the same place of the offer, such as "K8s" and "Kubernetes"
-        if any(fold(name) in found for name in names):
+        if any(fold(name) in found for name in names) or _general(skill) in found:
             continue
         in_cv = [cv[start:end] for start, end in skill_places(skill, cv)]
         if not in_cv and _has_same_words(skill, cv):
@@ -82,6 +82,11 @@ GENERAL_WORDS = set(
     "principes pratiques outils connaissances notions bases environnement environnements "
     "of in the and with de des du d l la le les en et avec".split()
 )
+
+
+def _general(skill: str) -> str:
+    """ "devops" for "DevOps principles"."""
+    return " ".join(word for word in fold(skill).split() if word not in GENERAL_WORDS)
 
 
 def _has_same_words(skill: str, cv: str) -> bool:

@@ -86,6 +86,8 @@ RULES = """
 - "context" is the job or project of the fact. Say its name in the first sentence about it, in a
   natural way: "During my DevOps internship at Example" or "Pendant mon stage DevOps chez
   Example", never "my internship as an Intern" or "mon stage de Stagiaire". Leave out its dates.
+- When the next sentence has the same context, don't repeat its name: "J'y ai aussi ..." or
+  "I also ...".
 - When the context changes, the sentence must say the new name: a tool of a school project must
   not look like a tool of the job before it.
 - In English, use American spelling.

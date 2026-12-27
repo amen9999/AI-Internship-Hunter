@@ -93,3 +93,4 @@ def test_general_words_and_typing_mistakes_do_not_make_a_skill_missing():
     asked = ["DevOps principles", "automation tools", "Terrafrom", "Kubernetes"]
     words = ats.important_words(offer, asked, [], "DevOps, automation and Terraform")
     assert [word.name for word in words if word.state == "missing"] == ["Kubernetes"]
+    assert "DevOps principles" not in [word.name for word in words]
