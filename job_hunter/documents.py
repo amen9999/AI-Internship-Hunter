@@ -136,7 +136,9 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
     about = [source.text for source in hidden if source.about_everything]
     goals = goal_writer.goals(settings.load(), "\n".join([anonymized, saved.note, *about]))
     entries = _entries(anonymized)
-    everything = f"{FINDER_VERSION}{anonymized}{goals}{[source.model_dump() for source in hidden]}"
+    everything = (
+        f"{FINDER_VERSION}{anonymized}{bool(goals)}{[source.model_dump() for source in hidden]}"
+    )
     read_id = hashlib.sha256(everything.encode()).hexdigest()[:16]
     if read_id == saved.read_id and not force:
         extra_facts.save(saved.model_copy(update={"checked": today}))

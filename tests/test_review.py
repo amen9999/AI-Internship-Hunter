@@ -36,3 +36,19 @@ def test_the_advice_of_a_job_site_is_left_out():
     offer = "Job Description\nWe use Docker"
     assert review._offer_only(f"Recruiter tips: put Docker first\n{offer}") == offer
     assert review._offer_only(f"Paris\n{offer}") == f"Paris\n{offer}"
+
+
+def test_a_strong_verdict_needs_most_of_the_skills(project, prompts, monkeypatch):
+    store = pipeline.open_store()
+    autopilot.run(settings.load(), store, print)
+    saved = autopilot.to_answer(store)[0]
+    points = ["cv_strong", "cv_weak", "letter_strong", "letter_weak", "to_check"]
+    kind = Review(verdict="strong", summary="Good", **{name: [] for name in points})
+    monkeypatch.setattr(gemini, "ask", lambda *args: kind)
+    assert review.write_review(saved).review.verdict == "strong"
+
+    words = [documents.Word(name, "missing") for name in ("Azure", "GCP", "Ansible")]
+    monkeypatch.setattr(documents, "offer_words", lambda *args: words)
+    changed = review.write_review(saved).review
+    assert changed.verdict == "good"
+    assert "Azure, GCP, Ansible" in changed.cv_weak[0]

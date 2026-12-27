@@ -15,14 +15,20 @@ from job_hunter.config import letter_model
 from job_hunter.dates import split_dates
 from job_hunter.extra_facts import YOU, FoundFact
 from job_hunter.facts import Fact
-from job_hunter.letter import _names_and_numbers, other_language, problem, second_check
+from job_hunter.letter import (
+    _names_and_numbers,
+    other_language,
+    problem,
+    second_check,
+    with_articles,
+)
 from job_hunter.matching import COMMON_WORDS, has_skill
 from job_hunter.online import Source
 from job_hunter.technologies import FRAMEWORKS, TECHNOLOGIES
 from job_hunter.text import fold
 
 # Change it when the facts must be read again in a new way
-FINDER_VERSION = "3"
+FINDER_VERSION = "4"
 # More lines would hide the ones that matter
 MAX_USED = 2
 MAX_SHOWN = 4
@@ -95,8 +101,11 @@ RULES = """
 - Name the tools that do the work, not the framework of the application that they serve.
 - Leave out version numbers, ports, dates, installation steps, and what the CV already says.
 - Write one line of a CV, 6 to 18 words, in this language: {language}. In French, start with a noun,
-  such as "Déploiement de". In English, start with a verb in the past tense, such as "Deployed".
-  No "I", no final dot.
+  such as "Déploiement de", "Mise en place de" or "Configuration de", and never "Gestion" or
+  "Administration", which claim more. In English, start with a verb in the past tense, such as
+  "Deployed". No "I", no final dot.
+- Say what it is about, such as "l'état Terraform" and not "l'état". For backups, say of what,
+  how often, and if the restore is tested.
 - Say only what the quote says. A page describes a project, so never write that the candidate led
   it or did it alone.
 - quote: the words of the page that prove all of it, copied character by character.
@@ -168,7 +177,7 @@ def find_facts(entries: list[Entry], sources: list[Source], cv: str) -> list[Fou
     proofs: list[str] = []
 
     def add(kind, text, quotes, source: Source, level="sure", entry: Entry | None = None) -> None:
-        text = " ".join(text.split()).strip().rstrip(".")
+        text = with_articles(" ".join(text.split()).strip().rstrip("."))
         proof = "\n".join(quotes)
         if kind == "language":
             text = _spoken(text, language)

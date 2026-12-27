@@ -13,6 +13,7 @@ from job_hunter.letter import (
     join_facts,
     problem,
     unnamed,
+    with_articles,
     write_letter,
 )
 from job_hunter.offers import Offer
@@ -305,3 +306,8 @@ def test_a_noun_instead_of_the_verb_is_bad_style():
 def test_a_number_can_be_a_word_in_the_proof():
     assert not problem("Mise en place de 3 alarmes", "Three alarms")
     assert problem("Mise en place de 4 alarmes", "Three alarms")
+
+
+def test_de_loses_its_vowel_before_a_tool():
+    assert with_articles("Mise en place de Alertmanager") == "Mise en place d'Alertmanager"
+    assert with_articles("Mise en place de Grafana") == "Mise en place de Grafana"

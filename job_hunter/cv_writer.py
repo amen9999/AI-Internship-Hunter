@@ -18,7 +18,7 @@ from job_hunter.config import letter_model
 from job_hunter.dates import DATES_AT_END, split_dates, translate_dates
 from job_hunter.extra_facts import ExtraFacts, split
 from job_hunter.facts import HIDDEN, Fact
-from job_hunter.letter import MAX_OFFER, check, language_rule, other_language
+from job_hunter.letter import MAX_OFFER, check, language_rule, other_language, with_articles
 from job_hunter.matching import has_skill
 from job_hunter.offers import Offer
 from job_hunter.outline import Lines, Outline, Section, join_lines
@@ -510,7 +510,7 @@ class _Writer:
         if number is None:
             return source, ""
         if number not in self.refused:
-            return self.texts[number], ""
+            return with_articles(self.texts[number]), ""
         return (source if self.same_language else ""), self.refused[number]
 
     def _headline_block(self) -> list[Block]:

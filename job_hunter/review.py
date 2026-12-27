@@ -14,6 +14,7 @@ from job_hunter.pipeline import anonymize_cv
 from job_hunter.store import SavedOffer
 
 MAX_OFFER = 6000
+MANY_MISSING = 3
 Points = Annotated[list[str], AfterValidator(lambda points: [p for p in points if p.strip()][:3])]
 
 
@@ -100,6 +101,11 @@ def write_review(saved: SavedOffer) -> SavedReview | None:
         Review,
         letter_model(),
     )
+    if review.verdict == "strong" and len(missing) >= MANY_MISSING:
+        # Gemini can be too kind, and a recruiter sees these gaps first
+        names = ", ".join(missing[:MANY_MISSING])
+        weak = [f"The offer also asks for {names}, which your CV doesn't have.", *review.cv_weak]
+        review = review.model_copy(update={"verdict": "good", "cv_weak": weak[:3]})
     result = SavedReview(text_id=text_id(cv, letter), review=review)
     file = _file(saved)
     file.parent.mkdir(parents=True, exist_ok=True)

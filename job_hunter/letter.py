@@ -197,6 +197,10 @@ NOUN_AS_VERB = re.compile(
     r"(?:la |le |les |l')\w+(?:tion|ment|mise en|sion)\b|\bassure la (?:mise en|gestion)"
 )
 
+BEFORE_VOWEL = re.compile(
+    rf"\bde (?=(?:{'|'.join(re.escape(name) for name in TECHNOLOGIES if name[0] in 'AEIO')})\b)"
+)
+
 # Words that show the language of a sentence
 COMMON_WORDS = {
     "fr": set("je j le la les des du une un et avec dans pour sur en mon ma mes au aux ai".split()),
@@ -324,7 +328,7 @@ def build_letter(
     title, task = answer.job_title.strip(), answer.main_task.strip(" .;")
     title = title if title and _flat(title) in page else offer.title
     company = phrases["company"].format(name=offer.company) if offer.company else ""
-    used = {number: _with_article(text) for number, text in used.items()}
+    used = {number: with_articles(text) for number, text in used.items()}
     body = " ".join(used.values())
     others = [skill for skill in skills if not has_skill(skill, body)][:MAX_SKILLS]
 
@@ -518,9 +522,10 @@ def _with_digits(flat: str) -> str:
     return re.sub(r"\b[a-z]+\b", lambda word: DIGITS.get(word[0], word[0]), flat)
 
 
-def _with_article(text: str) -> str:
-    """Gemini often forgets the article in "à l'Université"."""
-    return re.sub(r"\bà (?=Université\b)", "à l'", text)
+def with_articles(text: str) -> str:
+    """Gemini often forgets the article in "à l'Université", or writes "de Alertmanager"."""
+    text = re.sub(r"\bà (?=Université\b)", "à l'", text)
+    return BEFORE_VOWEL.sub("d'", text)
 
 
 def _is_in(text: str, language: str) -> bool:
