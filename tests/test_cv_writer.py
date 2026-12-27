@@ -104,7 +104,7 @@ def shown(cv):
 
 
 def test_translates_the_cv_and_leaves_out_an_invention(ask):
-    summary = ["Final-year student with a GitOps", "Student in cloud", "Looks for an internship"]
+    summary = ["Final-year student with a GitOps", "Student in cloud"]
     sent = ask(ENGLISH, "en", False, "Cloud student", summary)
     extra = ExtraFacts(languages="Anglais : B2")
     cv = write(extra)
@@ -112,7 +112,7 @@ def test_translates_the_cv_and_leaves_out_an_invention(ask):
         ("headline", "Cloud student"),
         ("section", "Profile"),
         # The first sentence names GitOps, which is not in the lines it gave as a proof
-        ("summary", "Student in cloud. Looks for an internship."),
+        ("summary", "Student in cloud."),
         ("section", "Skills"),
         # Docker comes first, and ArgoCD was only in a project
         ("skills", "Containers: Docker (Compose, Swarm), ArgoCD, Podman"),
@@ -204,3 +204,12 @@ def test_a_summary_never_has_raw_lines_of_the_cv(ask):
     (summary,) = [block for block in write().blocks if block.kind == "summary"]
     assert summary.text == "Étudiant en dernière année. Je cherche un stage."
     assert any("It is a copy of lines" in prompt for prompt in sent)
+
+
+@pytest.mark.parametrize("work", ["Pipeline automatisé", "Expert " * 12])
+def test_the_titles_of_the_jobs_replace_a_bad_sentence_about_the_work(ask, work):
+    start, goal = "Étudiant en dernière année", "Je cherche un stage"
+    sent = ask({}, "fr", True, summary=[start, work, goal])
+    (summary,) = [block for block in write().blocks if block.kind == "summary"]
+    assert summary.text == f"{start}. Expérience : Stagiaire web, Example. {goal}."
+    assert any('"sentence about the work"' in prompt for prompt in sent)

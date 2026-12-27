@@ -127,9 +127,11 @@ words of the sentence that state something the proof doesn't state.
 
 - Fine: a translation, a synonym, a simpler wording, leaving something out, and the first person
   ("I set up..." when the proof says "Setup of..."). An internship is an experience.
+  "Hands-on work with ..." and "Expérience de ..." are fine for a tool that a job or project used.
 - Fine: the usual translation of a job title or a degree. "Stagiaire" is "Intern", "Licence en
   Informatique" is "Bachelor in Computer Science", "Cycle Ingénieur Informatique" is "Computer
-  Engineering degree program", and "stage de fin d'études" is "final-year internship".
+  Engineering degree program", "Élève Ingénieur" is "Engineering Student", and
+  "stage de fin d'études" is "final-year internship".
 - Unproven: a level, number, result, purpose, user, client, quality or responsibility that the
   proof doesn't state. A tool in a list only proves that the candidate knows this tool.
 - If all of it is proven, give an empty list. Give one verdict for every number.
