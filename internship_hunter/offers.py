@@ -70,7 +70,7 @@ class SearchFailed(Exception):
 def find_offers(countries: list[str]) -> list[Offer]:
     """Search every role in every country, and remove the duplicates."""
     api_key = required_setting("JSEARCH_API_KEY")
-    offers, failures, searches = {}, 0, 0
+    offers, failures, searches = [], 0, 0
     for name in countries:
         country = TARGET_COUNTRIES[name]
         for role in TARGET_ROLES:
@@ -82,9 +82,29 @@ def find_offers(countries: list[str]) -> list[Offer]:
                 print(f"  {name}, {role}: search failed ({error})")
                 continue
             print(f"  {name}, {role}: {len(found)} offers")
-            for offer in found:
-                key = tuple(fold(part) for part in (offer.title, offer.company, offer.location))
-                offers.setdefault(key, offer)
+            offers += found
     if failures == searches:
         raise HunterError("All the searches failed, so the saved offers were not changed.")
-    return list(offers.values())
+    return remove_duplicates(offers)
+
+
+def remove_duplicates(offers: list[Offer]) -> list[Offer]:
+    """Keep one copy of each offer. Some sites leave out the company or the location."""
+    kept = []
+    # The most complete copies go first, so they are the ones that stay
+    for offer in sorted(offers, key=lambda o: bool(o.company) + bool(o.location), reverse=True):
+        if not any(_same_offer(offer, other) for other in kept):
+            kept.append(offer)
+    return kept
+
+
+def _same_offer(one: Offer, other: Offer) -> bool:
+    def same(a: str, b: str) -> bool:
+        return not a or not b or fold(a).strip() == fold(b).strip()
+
+    return (
+        fold(one.title).strip() == fold(other.title).strip()
+        and same(one.company, other.company)
+        and same(one.location, other.location)
+        and same(one.country, other.country)
+    )

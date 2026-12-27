@@ -69,3 +69,12 @@ def test_all_failed_searches_are_an_error(monkeypatch):
     monkeypatch.setattr(requests, "get", lambda *a, **k: Response(500))
     with pytest.raises(HunterError, match="All the searches failed"):
         offers.find_offers(["France"])
+
+
+def test_a_copy_without_a_company_is_a_duplicate():
+    full = offers.Offer(title="Cloud Intern", company="Example", location="Cork", country="IE")
+    copy = offers.Offer(title="cloud intern", location="Cork", country="IE")
+    other_company = offers.Offer(title="Cloud Intern", company="Other", location="Cork")
+    other_city = offers.Offer(title="Cloud Intern", company="Example", location="Dublin")
+    found = offers.remove_duplicates([copy, full, other_company, other_city])
+    assert found == [full, other_company, other_city]
