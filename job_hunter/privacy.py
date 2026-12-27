@@ -1,6 +1,7 @@
 """Removes the personal details from a CV before it is sent to Gemini."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from job_hunter.errors import HunterError
@@ -45,7 +46,8 @@ class AnonymizedCV:
     removed: dict[str, int] = field(default_factory=dict)
 
 
-def anonymize(text: str, candidate_name: str) -> AnonymizedCV:
+def anonymize(text: str, candidate_name: str, hidden: Iterable[str] = ()) -> AnonymizedCV:
+    """`hidden` has the other words that the user wants to remove, such as a school."""
     words = [word for word in re.findall(r"[^\W\d_]+", fold(candidate_name)) if len(word) > 1]
     if not words:
         raise HunterError("CANDIDATE_NAME must be your full name, as written on your CV.")
@@ -57,6 +59,11 @@ def anonymize(text: str, candidate_name: str) -> AnonymizedCV:
     text, removed["personal lines"] = _remove(text, LABELLED_LINE, "[PERSONAL DETAIL]")
     text, removed["phone numbers"] = _remove_phone_numbers(text)
     text, removed["names"] = _remove(text, _name_pattern(words), "[NAME]")
+    phrases = [r"[^\S\n]+".join(map(re.escape, fold(phrase).split())) for phrase in hidden]
+    phrases = sorted(filter(None, phrases), key=len, reverse=True)
+    if phrases:
+        pattern = re.compile(rf"(?<!\w)(?:{'|'.join(phrases)})(?!\w)")
+        text, removed["words you chose"] = _remove(text, pattern, "[HIDDEN]")
     text, removed["contact lines"] = CONTACT_LINE.subn("[CONTACT LINE]", text)
     return AnonymizedCV(text, removed)
 
@@ -77,14 +84,22 @@ def _remove(text: str, pattern: re.Pattern, label: str) -> tuple[str, int]:
     return "".join(pieces) + text[position:], count
 
 
+def find_phone_numbers(text: str) -> list[str]:
+    return [match.group() for match in NUMBER.finditer(text) if _is_phone_number(match.group())]
+
+
+def _is_phone_number(number: str) -> bool:
+    # "2023 - 2026" has eight digits too, but it is only made of dates
+    return number.startswith(("+", "00")) or bool(re.search(r"\d", DATES.sub("", number)))
+
+
 def _remove_phone_numbers(text: str) -> tuple[str, int]:
     count = 0
 
     def replace(match: re.Match) -> str:
         nonlocal count
         number = match.group()
-        # "2023 - 2026" has eight digits too, but it is only made of dates
-        if not number.startswith(("+", "00")) and not re.search(r"\d", DATES.sub("", number)):
+        if not _is_phone_number(number):
             return number
         count += 1
         return "[PHONE]"

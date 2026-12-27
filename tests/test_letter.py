@@ -10,6 +10,7 @@ from job_hunter.letter import (
     Verdict,
     Verdicts,
     problem,
+    unnamed,
     write_letter,
 )
 from job_hunter.offers import Offer
@@ -117,8 +118,8 @@ def fake_gemini(monkeypatch, first, second=None, unproven=None, same_language=Fa
 
 FEBRUARY = Availability(month=2, year=2027, line="Available from February 2027")
 GOOD = {
-    0: "I deployed an app on Kubernetes.",
-    1: "I built Docker images during an internship.",
+    0: "For my GitOps platform, I deployed an app on Kubernetes.",
+    1: "I built Docker images during an internship at Example Web.",
     2: "I study Cybersecurity at the University of Tunis, since June 2024.",
 }
 
@@ -241,3 +242,41 @@ def test_reads_the_availability(line, result):
     outline = build_outline(OutlineAnswer(sections=[section]), 2)
     found = find_availability(outline, f"{line}\nSKILLS")
     assert (found and (found.month, found.year)) == result
+
+
+def test_a_translated_title_can_have_capitals_that_are_not_names():
+    proof = "Stagiaire Cloud & DevOps, Exemple\nLicence en Informatique"
+    title = "Cloud & DevOps Intern, Exemple - Bachelor in Computer Science"
+    assert problem(title, proof)
+    assert problem(title, proof, translated=True) is None
+    # Technologies, numbers and levels are still checked
+    for invention in ("Terraform Intern", "Intern for 6 months", "Master in Computer Science"):
+        assert problem(invention, proof, translated=True)
+
+
+def test_managed_is_proven_by_gestion():
+    assert problem("Created and managed Helm charts", "Création et gestion de charts Helm") is None
+    assert problem("Managed Helm charts", "Installation de charts Helm")
+
+
+def test_an_internship_proves_experience_and_a_final_year():
+    proof = "Stagiaire DevOps, Exemple\nRecherche un stage de fin d'études à partir de février 2027"
+    assert problem("Expérience de DevOps lors d'un stage chez Exemple", proof) is None
+    assert problem("Looking for a final-year internship starting in February 2027", proof) is None
+    assert problem("Two years of experience in DevOps", proof)
+
+
+def test_another_project_needs_its_name():
+    facts = [
+        Fact(text="AWS avec Terraform", context="Stagiaire Cloud, Dream Web Juil. – Août 2026"),
+        Fact(text="Prometheus et Grafana", context="Pipeline Automatisé avec Monitoring"),
+        Fact(text="Docker Compose", context="Pipeline Automatisé avec Monitoring"),
+    ]
+    texts = {
+        0: "Pendant mon stage chez Dream Web, j'ai déployé AWS avec Terraform.",
+        1: "J'ai mis en place Prometheus et Grafana.",
+        2: "J'ai utilisé Docker Compose.",
+    }
+    assert list(unnamed(texts, facts)) == [1]
+    texts[1] = "Dans le projet Pipeline Automatisé, j'ai mis en place Prometheus."
+    assert not unnamed(texts, facts)

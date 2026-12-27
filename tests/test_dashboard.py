@@ -1,6 +1,7 @@
 from streamlit.testing.v1 import AppTest
 
-from job_hunter import config, pipeline, settings
+from job_hunter import config, extra_facts, gemini, pipeline, settings
+from job_hunter.cv_writer import CvAnswer, SummarySentence
 from job_hunter.settings import SearchSettings
 
 
@@ -15,7 +16,7 @@ def button(app, label):
 
 
 def letter(app):
-    return next(area for area in app.text_area if area.label == "Your letter")
+    return next(area for area in app.text_area if area.label.startswith("Your letter"))
 
 
 def test_nothing_is_sent_before_the_cv_is_checked(project, prompts):
@@ -58,34 +59,56 @@ def test_explains_what_to_do_without_a_cv(project):
     assert "No offers yet" in app.info[0].value
 
 
-def test_prepares_a_cv_and_a_letter(project, prompts):
+def test_writes_a_cv_and_a_letter_together(project, prompts):
     store = pipeline.open_store()
     profile = pipeline.update_profile(print)
     pipeline.search(settings.load(), store, print)
 
     app = open_dashboard()
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
-    button(app, "Prepare a version for this offer").click().run()
-    button(app, "Write a letter").click().run()
+    shown = " ".join(block.value for block in app.markdown)
+    assert "**In your CV:** Docker" in shown
+    assert "Your email or phone number was not found" in shown
+
+    button(app, "Write my CV and letter").click().run()
     assert not app.exception
     assert not app.error
     assert "I use Docker." in letter(app).value
-    assert any("Your CV: Docker" in block.value for block in app.markdown)
+    shown = " ".join(block.value for block in app.markdown)
+    assert "Your CV: Docker" in shown
+    assert "1 of 1 in the new one" in shown
     for prompt in prompts:
         assert "karoui" not in prompt.lower()
 
     downloads = len(app.get("download_button"))
     letter(app).set_value("I am a cloud student.").run()
     next(c for c in app.checkbox if "read every line" in c.label).check().run()
-    assert len(app.get("download_button")) == downloads + 1
+    assert not app.exception
+    assert len(app.get("download_button")) == downloads + 4
 
     button(app, "← Back to the offers").click().run()
     assert not app.exception
-    number = store.all()[0].id
-    drafts = list((project / "generated").iterdir())
-    assert number and len(drafts) == 1
-    assert "I am a cloud student." in drafts[0].read_text(encoding="utf-8")
-    assert profile.cv_id in drafts[0].read_text(encoding="utf-8")
+    drafts = {file.name[:2]: file.read_text("utf-8") for file in (project / "generated").iterdir()}
+    assert "I am a cloud student." in drafts["le"]
+    assert "Docker" in drafts["cv"]
+    assert all(profile.cv_id in draft for draft in drafts.values())
+
+
+def test_saves_the_extra_facts(project, prompts):
+    store = pipeline.open_store()
+    pipeline.update_profile(print)
+    pipeline.search(settings.load(), store, print)
+    app = open_dashboard()
+    next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
+    next(area for area in app.text_area if area.label == "Languages").set_value("English: B2")
+    next(area for area in app.text_area if area.label == "Links").set_value("zoe.example.org")
+    button(app, "Save my facts").click().run()
+    assert not app.exception
+    button(app, "Write my CV and letter").click().run()
+    assert not app.exception
+    sent = "".join(prompts)
+    assert "English: B2" in sent
+    assert "zoe.example.org" not in sent
 
 
 def test_saves_the_search_and_waits_until_it_is_complete(project, prompts):
@@ -129,3 +152,40 @@ def test_keeps_the_level_when_the_kind_changes(project):
     app.radio(key="kind").set_value("job").run()
     assert app.selectbox(key="level").value == "junior"
     assert settings.load().level == "junior"
+
+
+def test_hides_more_words(project, prompts):
+    app = open_dashboard()
+    area = next(area for area in app.text_area if area.label.startswith("Other words"))
+    area.set_value("Student").run()
+    button(app, "Hide these words").click().run()
+    assert not app.exception
+    assert app.text[0].value.startswith("[NAME] - [HIDDEN]")
+    pipeline.update_profile(print)
+    assert "Student" not in prompts[0].split("CV CONTENT:")[1]
+
+
+def test_saves_the_corrections_of_the_cv(project, prompts, monkeypatch):
+    store = pipeline.open_store()
+    pipeline.update_profile(print)
+    pipeline.search(settings.load(), store, print)
+    extra_facts.save(extra_facts.ExtraFacts(goal="Cloud internship"))
+    ask = gemini.ask
+
+    def with_summary(prompt, kind, model=None):
+        answer = ask(prompt, kind, model)
+        if kind is CvAnswer:
+            sentence = SummarySentence(text="Student with Docker", line_ids=[0, 1])
+            answer = answer.model_copy(update={"summary": [sentence]})
+        return answer
+
+    monkeypatch.setattr(gemini, "ask", with_summary)
+    app = open_dashboard()
+    next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
+    button(app, "Write my CV and letter").click().run()
+    area = next(area for area in app.text_area if area.label == "New summary")
+    assert area.value == "Student with Docker. Projects: Docker."
+    area.set_value("Student with Docker and a cat").run()
+    assert not app.exception
+    draft = next(file for file in (project / "generated").iterdir() if file.name.startswith("cv"))
+    assert "and a cat" in draft.read_text("utf-8")

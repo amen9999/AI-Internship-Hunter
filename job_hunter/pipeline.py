@@ -35,10 +35,26 @@ def open_store() -> Store:
     return Store(config.DATABASE_FILE)
 
 
+def hidden_words() -> str:
+    try:
+        return config.HIDDEN_WORDS_FILE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def save_hidden_words(text: str) -> None:
+    _save(config.HIDDEN_WORDS_FILE, text)
+
+
+def anonymize_cv(text: str) -> AnonymizedCV:
+    name = config.required_setting("CANDIDATE_NAME")
+    return anonymize(text, name, hidden_words().splitlines())
+
+
 def prepare_cv() -> AnonymizedCV:
     """Remove the personal details and save the text, without sending anything."""
     text = read_cv(find_cv(config.CV_FOLDER))
-    result = anonymize(text, config.required_setting("CANDIDATE_NAME"))
+    result = anonymize_cv(text)
     _save(config.ANONYMIZED_CV_FILE, result.text)
     return result
 

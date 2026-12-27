@@ -18,6 +18,9 @@ ANONYMIZED_CV_FILE = DATA_FOLDER / "anonymized_cv.txt"
 PROFILE_FILE = DATA_FOLDER / "candidate_profile.json"
 DATABASE_FILE = DATA_FOLDER / "offers.db"
 SEARCH_FILE = DATA_FOLDER / "search.json"
+EXTRA_FACTS_FILE = DATA_FOLDER / "extra_facts.json"
+# Other words to remove from the CV, one per line
+HIDDEN_WORDS_FILE = DATA_FOLDER / "hidden_words.txt"
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 

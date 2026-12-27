@@ -24,6 +24,10 @@ CLOSED = re.compile(
     r"(?:expiree?|pourvue?|cloturee?|archivee?|desactivee?)\b"
     r"|(?:offre|annonce|poste) n.est plus (?:disponible|en ligne|active|d.actualite|a pourvoir)"
     r"|no longer accepting applications"
+    r"|(?:stelle|anzeige|stellenangebot) ist nicht mehr (?:verfugbar|aktiv|online)"
+    r"|(?:oferta|vacante|puesto) (?:ya no esta disponible|cerrada|caducada|expirada)"
+    r"|(?:offerta|annuncio) (?:non e piu disponibile|scadut[ao])"
+    r"|vacature is (?:gesloten|verlopen|niet meer (?:beschikbaar|actief))|vaga encerrada"
     r"|(?:job|position|posting|vacancy|internship|role) (?:is |has )?(?:been )?"
     r"(?:no longer (?:available|active|open)|expired|closed|filled)\b"
 )
@@ -33,6 +37,8 @@ class Page(NamedTuple):
     # "unknown" when the site refuses to answer a program
     state: Literal["open", "closed", "unknown"]
     text: str = ""
+    # The text and address of each link
+    links: tuple[tuple[str, str], ...] = ()
 
 
 def open_page(url: str, today: date | None = None) -> Page:
@@ -52,7 +58,7 @@ def open_page(url: str, today: date | None = None) -> Page:
                 content_type = response.headers.get("content-type", "")
                 if response.status_code != 200 or "html" not in content_type:
                     return Page("unknown")
-                return read_page(_parse(response, content_type), today or date.today())
+                return read_page(_parse(response, content_type), today or date.today(), url)
     except (requests.RequestException, etree.LxmlError, ValueError, LookupError):
         pass
     return Page("unknown")
@@ -69,16 +75,20 @@ def _parse(response: requests.Response, content_type: str) -> html.HtmlElement:
     return html.document_fromstring(content, parser=parser)
 
 
-def read_page(document: html.HtmlElement, today: date) -> Page:
+def read_page(document: html.HtmlElement, today: date, url: str = "") -> Page:
     # Many sites describe the offer for search engines, with its last day
     last_days = list(_last_days(document))
     for element in document.xpath("//script | //style | //template | //noscript"):
         element.drop_tree()
+    links = tuple(
+        (" ".join(link.text_content().split()), urljoin(url, link.get("href").strip()))
+        for link in document.xpath("//a[@href]")
+    )
     text = "\n".join(" ".join(piece.split()) for piece in document.itertext() if piece.strip())
     closed = CLOSED.search(" ".join(fold(text).split())) or (last_days and max(last_days) < today)
     if closed:
-        return Page("closed", text)
-    return Page("open", text) if len(text) >= MIN_TEXT else Page("unknown")
+        return Page("closed", text, links)
+    return Page("open", text, links) if len(text) >= MIN_TEXT else Page("unknown")
 
 
 def _last_days(document: html.HtmlElement) -> Iterator[date]:

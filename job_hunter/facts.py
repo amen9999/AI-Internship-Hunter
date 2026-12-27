@@ -1,20 +1,20 @@
 """Chooses the lines of the CV that a cover letter for an offer should speak about."""
 
 import re
+from collections.abc import Iterable
 
 from pydantic import BaseModel
 
 from job_hunter.deadlines import month_number
 from job_hunter.matching import has_skill
-from job_hunter.outline import Lines, Outline
-from job_hunter.tailored_cv import join_lines
+from job_hunter.outline import Lines, Outline, join_lines
 from job_hunter.text import fold
 
 MIN_FACTS = 2
 MAX_FACTS = 4
 MAX_FACTS_PER_ENTRY = 2
 
-START = re.compile(r"\b(?:disponib\w*|availab\w*|a partir d\w*|starting|des)\b")
+START = re.compile(r"\b(?:disponib\w*|availab\w*|a partir d\w*|starting|from|des)\b")
 END = re.compile(r"\b(?:jusqu\w*|until)\b")
 # A line that was hidden by the privacy step
 HIDDEN = re.compile(r"\[[A-Z ]+\]")
@@ -24,9 +24,12 @@ class Fact(BaseModel):
     text: str
     # The title of the job or project
     context: str = ""
+    # The same title in the language of the letter
+    name: str = ""
 
     def proof(self) -> str:
-        return "\n".join(filter(None, (self.context, self.text)))
+        parts = (self.context, self.name, self.text)
+        return "\n".join(dict.fromkeys(filter(None, parts)))
 
 
 def _with_a_job(chosen: list, found: list) -> list:
@@ -49,7 +52,13 @@ class Availability(BaseModel):
     line: str
 
 
-def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> list[Fact]:
+def choose_facts(
+    outline: Outline,
+    anonymized_cv: str,
+    skills: list[str],
+    extra: dict[str, list[str]] | None = None,
+) -> list[Fact]:
+    """`extra` has more facts of the user, by the title of the job or project."""
     lines = anonymized_cv.split("\n")
     found, studies = [], []
     for section in outline.sections:
@@ -60,10 +69,11 @@ def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> lis
             continue
         for number, entry in enumerate(section.entries):
             title = join_lines(entry.title, lines)
-            for point in entry.points or [None]:
-                text = join_lines(point, lines) if point else title
+            points = [join_lines(point, lines) for point in entry.points]
+            points += (extra or {}).get(title, [])
+            for text in points or [title]:
                 shared = sum(has_skill(skill, text) for skill in skills)
-                fact = Fact(text=text, context=title if point else "")
+                fact = Fact(text=text, context=title if points else "")
                 found.append((shared, section.kind, (section.title.first, number), fact))
     # A job comes before a school project that fits as well
     found.sort(key=lambda item: (-item[0], item[1] != "experience"))
@@ -84,7 +94,14 @@ def choose_facts(outline: Outline, anonymized_cv: str, skills: list[str]) -> lis
     return studies + [fact for _, fact in chosen] if chosen else []
 
 
-def find_availability(outline: Outline, anonymized_cv: str) -> Availability | None:
+def find_availability(
+    outline: Outline, anonymized_cv: str, goals: Iterable[str] = ()
+) -> Availability | None:
+    """Look in the goals that the user wrote, then in the CV."""
+    for goal in goals:
+        found = _read_availability(goal)
+        if found:
+            return found
     lines = anonymized_cv.split("\n")
     groups = []
     if outline.header:

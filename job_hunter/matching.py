@@ -33,6 +33,8 @@ SAME_SKILL = [
     {"go", "golang"},
     {"ci/cd", "ci-cd", "cicd"},
     {"argocd", "argo cd"},
+    {"power bi", "powerbi"},
+    {"github actions", "github action"},
 ]
 MAX_DESCRIPTION = 6000
 
@@ -46,6 +48,7 @@ class Answer(BaseModel):
     score: int
     reason: str
     missing_skills: list[str]
+    asked_skills: list[str] = []
     deadline: str | None = None
     deadline_quote: str | None = None
     start: str | None = None
@@ -96,6 +99,15 @@ COMMON_WORDS = set(
 )
 
 
+def company_in_title(offer: Offer) -> str:
+    """ "SQLI" in "DevOps Internship at SQLI | Jobs", when the page has this name too."""
+    match = re.search(
+        r"\b(?:at|chez) ([A-Z][\w&.'’-]*(?: [A-Z&][\w&.'’-]*){0,3})(?=\s*(?:$|[|,(–—-]))",
+        offer.title,
+    )
+    return match[1] if match and has_skill(match[1], offer.description) else ""
+
+
 def field_words(roles: list[str]) -> set[str]:
     """ "cloud" for "Cloud Engineer". A title such as "Manager" keeps all its words."""
     found = set()
@@ -130,13 +142,18 @@ For every page, give:
   If the candidate has other wishes, lower the score when the page clearly goes against them.
 - reason: one or two short sentences in English, about this offer and this profile.
 - missing_skills: skills that the offer asks for and that are not in the profile.
+- asked_skills: up to 20 skills, tools and methods that this offer asks for, each one copied from
+  the page in 1 to 3 words, without general words: "DevOps" and not "DevOps principles". Look at
+  the title, the tasks and the profile. Leave out the menus, the other offers of the page and
+  personal qualities such as "motivated".
 - deadline: the last day to apply, as YYYY-MM-DD, or null if the page doesn't give one.
 - deadline_quote: the exact words of the page that give this deadline, or null.
 - start: when the job or internship starts, as YYYY-MM or YYYY, or null if the page doesn't say it.
   If several starts are possible, give the last one.
 - start_quote: the exact words of the page that give this start, with the year, or null.
 - title: the job title, exactly as written in the text of the page, or null.
-- company and location: as written on the page, or null.
+- company and location: as written on the page, or null. The company is the employer, often in
+  the title of the page, and never the website that shows the offer.
 
 STRICT RULES:
 1. Use only the profile and the text of the pages. Never invent a skill, a requirement or a date.
@@ -207,7 +224,7 @@ def _checked(offer: Offer, answer: Answer) -> tuple[Offer, Assessment]:
         update={
             # An offer without a company comes from a web page, and its title is the page's title
             "title": offer.title if offer.company else found(answer.title) or offer.title,
-            "company": offer.company or found(answer.company),
+            "company": offer.company or found(answer.company) or company_in_title(offer),
             "location": offer.location or found(answer.location),
         }
     )
@@ -217,6 +234,7 @@ def _checked(offer: Offer, answer: Answer) -> tuple[Offer, Assessment]:
         score=min(max(answer.score, 0), 100),
         reason=answer.reason,
         missing_skills=answer.missing_skills,
+        asked_skills=[skill for skill in answer.asked_skills if found(skill)],
         deadline=deadline,
         start=verified_start(answer.start or "", answer.start_quote or "", text),
     )

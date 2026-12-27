@@ -1,13 +1,15 @@
 """The dashboard. Start it with: streamlit run dashboard.py"""
 
+import hashlib
 import re
 from datetime import date
 
 import streamlit as st
 
-from job_hunter import config, documents, pipeline, settings
+from job_hunter import ats, config, documents, extra_facts, pipeline, settings
 from job_hunter.countries import COUNTRIES
-from job_hunter.cv_reader import FILE_NAME, find_cv
+from job_hunter.cv_reader import FILE_NAME, find_cv, read_cv
+from job_hunter.cv_writer import Block
 from job_hunter.errors import HunterError
 from job_hunter.matching import matched_skills
 from job_hunter.settings import KINDS, LEVELS, SearchSettings
@@ -41,6 +43,15 @@ def show_cv() -> bool:
         st.warning("Your name was not found in the CV. Check CANDIDATE_NAME in .env.")
     with st.expander("See what Gemini will read"):
         st.text(result.text)
+        words = st.text_area(
+            "Other words to hide, one per line",
+            pipeline.hidden_words(),
+            placeholder="My University\nMy City",
+            help="Such as your school or a company. Letters leave out the lines with them.",
+        )
+        if st.button("Hide these words"):
+            pipeline.save_hidden_words(words)
+            st.rerun()
     saved = pipeline.saved_profile()
     if saved and saved.cv_id == pipeline.cv_id(result.text):
         st.success(f"Profile ready: {len(saved.profile.technical_skills)} skills")
@@ -51,47 +62,61 @@ def show_cv() -> bool:
 def show_settings() -> SearchSettings:
     """The search section of the sidebar. Every change is saved at once."""
     saved = settings.load()
-    state = st.session_state
-    if "roles" not in state:
-        state.update(saved.model_dump() | {"roles": "\n".join(saved.roles)})
+    # The fields start with the same values during the whole visit. They are given as defaults and
+    # not through the session state, because an early click would then empty some of them
+    first = st.session_state.setdefault("first_search", saved)
 
     st.header("Your search")
-    st.radio("I'm looking for", list(KINDS), format_func=KINDS.get, key="kind", horizontal=True)
-    st.text_area(
+    kinds, levels = list(KINDS), list(LEVELS)
+    kind = st.radio(
+        "I'm looking for", kinds, kinds.index(first.kind), format_func=KINDS.get, key="kind"
+    )
+    roles = st.text_area(
         "Job titles, one per line",
+        "\n".join(first.roles),
         key="roles",
         height=90,
         placeholder="Data Analyst\nBusiness Analyst",
         help="A title in the language of the country finds more offers there.",
     )
-    st.multiselect("Countries", list(COUNTRIES), key="countries", placeholder="Choose countries")
+    countries = st.multiselect(
+        "Countries",
+        list(COUNTRIES),
+        first.countries,
+        key="countries",
+        placeholder="Choose countries",
+    )
     with st.expander("More options"):
-        # Always shown, because Streamlit forgets the choice of a field that is hidden
-        st.selectbox(
+        level = st.selectbox(
             "Level",
-            list(LEVELS),
+            levels,
+            levels.index(first.level),
             format_func=LEVELS.get,
             key="level",
-            disabled=state.kind != "job",
+            # Not hidden, because Streamlit forgets the choice of a hidden field
+            disabled=kind != "job",
         )
-        st.text_input("City", key="city", help="With one country only.")
-        st.checkbox("Remote only", key="remote")
-        st.date_input("I can start from", key="available_from", format="DD/MM/YYYY")
-        st.text_input(
+        city = st.text_input("City", first.city, key="city", help="With one country only.")
+        remote = st.checkbox("Remote only", first.remote, key="remote")
+        available_from = st.date_input(
+            "I can start from", first.available_from, key="available_from", format="DD/MM/YYYY"
+        )
+        wishes = st.text_input(
             "Other wishes",
+            first.wishes,
             key="wishes",
             placeholder="A small company, 4 days a week",
             help="Gemini reads this when it scores the offers. Don't write personal details.",
         )
     wanted = SearchSettings(
-        kind=state.kind,
-        level=state.level,
-        roles=state.roles.splitlines(),
-        countries=state.countries,
-        city=state.city,
-        remote=state.remote,
-        available_from=state.available_from,
-        wishes=state.wishes,
+        kind=kind,
+        level=level,
+        roles=roles.splitlines(),
+        countries=countries,
+        city=city,
+        remote=remote,
+        available_from=available_from,
+        wishes=wishes,
     )
     if wanted != saved:
         settings.save(wanted)
@@ -202,56 +227,273 @@ def show_actions(saved: SavedOffer, store: Store) -> None:
     )
 
 
-def show_documents(saved: SavedOffer) -> None:
+def show_documents(saved: SavedOffer, wanted: SearchSettings) -> None:
     """The page that prepares the CV and the letter for one offer."""
     st.button("← Back to the offers", on_click=st.session_state.pop, args=("documents_for",))
     st.header(plain(saved.offer.title))
-    st.warning("These are drafts. Read and correct every line: the checks are not perfect.")
-    cv, letter = st.tabs(["CV", "Cover letter"])
-    with cv:
-        show_cv_draft(saved)
-    with letter:
-        show_letter_draft(saved)
+    application, check = st.tabs(["CV and letter", "ATS check"])
+    with application:
+        show_application(saved)
+    with check:
+        show_ats_check(saved, wanted)
 
 
-def show_cv_draft(saved: SavedOffer) -> None:
+def offer_words(saved: SavedOffer, cv: str) -> list[ats.Word]:
+    profile = pipeline.saved_profile()
+    skills = [skill.name for skill in profile.profile.technical_skills] if profile else []
+    asked = []
+    if saved.assessment:
+        skills += saved.assessment.missing_skills
+        asked = saved.assessment.asked_skills
+    return ats.important_words(saved.offer, asked, skills, cv)
+
+
+def show_ats_check(saved: SavedOffer, wanted: SearchSettings) -> None:
+    """Compare the words of the CV and the offer, as the software of a recruiter would do."""
+    st.write(
+        "Many companies store CVs in an ATS, a program that reads their text and searches words. "
+        "Each one is different, so this check gives advice, not a score."
+    )
     try:
-        original = find_cv(config.CV_FOLDER)
+        file = find_cv(config.CV_FOLDER)
+        text = read_cv(file)
+        name = config.required_setting("CANDIDATE_NAME")
     except HunterError as error:
         st.warning(plain(str(error)))
         return
-    st.write("**Your own CV** already has your design. It is often the best one to send.")
-    st.download_button("Download my own CV", original.read_bytes(), original.name)
-    st.write(
-        "**A version for this offer** has the same words and language as your CV, in a simple Word "
-        "layout. The points that match the offer come first, and its skills are in bold."
-    )
-    key = f"cv-{saved.id}"
-    if st.button("Prepare a version for this offer"):
-        try:
-            with st.spinner("Working..."):
-                st.session_state[key] = documents.tailored_cv(saved)
-        except HunterError as error:
-            st.error(plain(str(error)))
-    if key in st.session_state:
-        st.download_button("Download this version", st.session_state[key], f"cv-{saved.id}.docx")
+    st.subheader("The words of the offer")
+    words = offer_words(saved, text)
+    same = [word.name for word in words if word.state == "same"]
+    missing = [word.name for word in words if word.state == "missing"]
+    if not words:
+        st.write("No known skill was found in the text of this offer.")
+    if same:
+        st.markdown(f"✅ **In your CV:** {plain(', '.join(same))}")
+    for word in words:
+        if word.state == "other name":
+            st.markdown(
+                f"⚠️ **{plain(word.name)}:** your CV says {plain(word.in_cv)}. "
+                "Use the word of the offer too."
+            )
+    if missing:
+        st.markdown(f"❌ **Not in your CV:** {plain(', '.join(missing))}")
+        st.caption("Add a word only if you really have this skill, and can speak about it.")
+    title_words = ats.missing_title_words(saved.offer, wanted.roles, text)
+    if title_words:
+        st.markdown(f"⚠️ **In the job title, not in your CV:** {plain(', '.join(title_words))}")
+
+    st.subheader("How your CV file is read")
+    for result in ats.reading_checks(file, text, name):
+        st.markdown(f"{'✅' if result.ok else '⚠️'} {plain(result.text)}")
+    with st.expander("See the text that a program reads"):
+        st.text(text)
 
 
-def show_letter_draft(saved: SavedOffer) -> None:
-    draft = documents.saved_draft(saved)
-    if st.button("Write it again" if draft else "Write a letter"):
-        try:
-            with st.spinner("Gemini is writing..."):
-                draft = documents.draft_letter(saved)
-            st.session_state.pop(f"letter-{saved.id}", None)
-        except HunterError as error:
-            st.error(plain(str(error)))
-    if draft is None:
+def show_extra_facts() -> None:
+    """True facts that the CV doesn't have. They are saved once, for every offer."""
+    facts = extra_facts.load()
+    with st.expander("My extra facts", expanded=facts == extra_facts.ExtraFacts()):
+        st.caption(
+            "Write only what is true and not in your CV yet, one fact per line. "
+            "Every new CV uses them. They stay on this computer, except that Gemini reads them "
+            "without your personal details. The links are never sent."
+        )
+        with st.form("extra-facts", border=False):
+            goal = st.text_input(
+                "What I'm looking for",
+                facts.goal,
+                placeholder="Final-year internship of 5 to 7 months, from February 2027",
+            )
+            languages = st.text_area(
+                "Languages", facts.languages, placeholder="French: fluent\nEnglish: B2"
+            )
+            certificates = st.text_area("Certificates", facts.certificates)
+            links = st.text_area("Links", facts.links, placeholder="example.github.io")
+            entries = dict(facts.entries)
+            try:
+                titles = documents.entry_titles()
+            except HunterError:
+                titles = []
+            for title in titles:
+                entries[title] = st.text_area(
+                    f"More about: {plain(title)}",
+                    facts.entries.get(title, ""),
+                    placeholder="Created 31 AWS resources with Terraform",
+                )
+            if not titles:
+                st.caption("After the first CV, you can add facts to each job and project here.")
+            if st.form_submit_button("Save my facts"):
+                extra_facts.save(
+                    extra_facts.ExtraFacts(
+                        goal=goal,
+                        languages=languages,
+                        certificates=certificates,
+                        links=links,
+                        entries={title: text for title, text in entries.items() if text.strip()},
+                    )
+                )
+                st.rerun()
+
+
+CV_LANGUAGES = {None: "Of the offer", "fr": "French", "en": "English"}
+
+
+def show_application(saved: SavedOffer) -> None:
+    """Write the CV and the letter together, then show both before the download."""
+    try:
+        original = find_cv(config.CV_FOLDER)
+        original_text = read_cv(original)
+    except HunterError as error:
+        st.warning(plain(str(error)))
         return
+    st.write(
+        "Gemini writes a CV and a cover letter for this offer, in its language. The CV gets a new "
+        "headline and summary, clearer points, and the tools that your list of skills forgets. "
+        "It can only use your CV and your extra facts."
+    )
+    show_extra_facts()
+    language = st.radio(
+        "Language", list(CV_LANGUAGES), format_func=CV_LANGUAGES.get, horizontal=True
+    )
+    cv, letter = documents.saved_cv(saved), documents.saved_draft(saved)
+    label = "Write both again" if cv or letter else "Write my CV and letter"
+    if st.button(label, type="primary"):
+        try:
+            with st.spinner("Gemini is writing and checking your CV..."):
+                cv = documents.draft_cv(saved, language)
+            forget(f"cv-{saved.id}-")
+            with st.spinner("Gemini is writing and checking your letter..."):
+                letter = documents.draft_letter(saved, cv.cv)
+            forget(f"letter-{saved.id}")
+        except HunterError as error:
+            st.error(plain(str(error)))
+    if cv or letter:
+        st.warning("These are drafts. Read and correct every line: the checks are not perfect.")
+    if cv:
+        st.subheader("Your CV")
+        cv = show_written_cv(saved, cv, original_text)
+    if letter:
+        st.subheader("Your letter")
+        letter = show_letter(saved, letter)
+    if cv or letter:
+        show_downloads(saved, cv, letter)
+    st.divider()
+    st.download_button("Download my own CV", original.read_bytes(), original.name)
 
-    text = st.text_area("Your letter", draft.text, height=380, key=f"letter-{saved.id}")
+
+def forget(start: str) -> None:
+    """Remove the old text of the fields when a new version is written."""
+    for key in list(st.session_state):
+        if str(key).startswith(start):
+            del st.session_state[key]
+
+
+def show_downloads(
+    saved: SavedOffer, cv: documents.CvDraft | None, letter: documents.Draft | None
+) -> None:
+    # The tick is for this exact text, so it goes away after a change
+    text = f"{cv.cv.model_dump_json() if cv else ''}{letter.text if letter else ''}"
+    key = f"read-{saved.id}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    if not st.checkbox("I read every line, and everything is true.", key=key):
+        return
+    name = config.required_setting("CANDIDATE_NAME")
+    language = cv.cv.language if cv else "en"
+    ready = {}
+    if cv:
+        ready[f"CV {name}"] = ("CV", documents.cv_files(cv.cv))
+    if letter:
+        title = f"{'Lettre' if language == 'fr' else 'Letter'} {name}"
+        ready[title] = ("letter", documents.letter_files(letter.text, letter.letter.job_title))
+    for file_name, (what, files) in ready.items():
+        left, right = st.columns(2)
+        if "pdf" in files:
+            left.download_button(f"Download the {what} as PDF", files["pdf"], f"{file_name}.pdf")
+        else:
+            left.caption("Some characters only work in the Word file.")
+        right.download_button(f"Download the {what} as Word", files["docx"], f"{file_name}.docx")
+
+
+def show_written_cv(
+    saved: SavedOffer, draft: documents.CvDraft, original_text: str
+) -> documents.CvDraft:
+    """Every new line under the original. The lines that didn't change are in a list below."""
+    blocks = draft.cv.blocks
+    refused = sum(bool(block.refused) for block in blocks)
+    st.write("Each new line is under your own words. Correct it here, or empty it to leave it out.")
+    if refused:
+        st.warning(f"⚠️ {refused} new lines were not proven by your CV. Look at them first.")
+    edited, same = [], []
+    for number, block in enumerate(blocks):
+        if not is_changed(block):
+            edited.append(block)
+            same.append(f"{block.label}: {block.text}" if block.label else block.text)
+            continue
+        if block.refused:
+            st.markdown(f"⚠️ *{plain(block.refused)}*")
+        name = f"{block.label}: " if block.label else ""
+        text = st.text_area(
+            f"Your CV: {plain(block.source)}" if block.source else f"New {NEW_LINES[block.kind]}",
+            f"{name}{block.text}",
+            key=f"cv-{saved.id}-{number}",
+            height="content",
+        )
+        label, separator, rest = text.partition(": ") if name else ("", "", text)
+        update = {"label": label, "text": rest} if separator or not name else {"text": text}
+        edited.append(block.model_copy(update=update))
+    with st.expander(f"{len(same)} lines that didn't change"):
+        for text in same:
+            st.markdown(plain(text))
+    cv = draft.cv.model_copy(update={"blocks": edited})
+    if cv != draft.cv:
+        draft = draft.model_copy(update={"cv": cv})
+        documents.save_cv(saved, draft)
+    show_progress(saved, original_text, documents.cv_text(cv))
+    return draft
+
+
+NEW_LINES = {
+    "headline": "headline",
+    "summary": "summary",
+    "skills": "tools from your jobs and projects",
+}
+
+
+def is_changed(block: Block) -> bool:
+    if block.kind == "section":
+        return False
+    words = f"{block.label}: {block.text}" if block.label else block.text
+    # A space before the colon and the last dot are not a change
+    return bool(block.refused) or tidy(words) != tidy(block.source)
+
+
+def tidy(text: str) -> str:
+    return " ".join(text.replace(":", " : ").split()).rstrip(" .")
+
+
+def show_progress(saved: SavedOffer, before: str, after: str) -> None:
+    """How many skills of the offer an ATS finds in the original CV and in the new one."""
+    old, new = offer_words(saved, before), offer_words(saved, after)
+    if not old:
+        return
+    count = [sum(word.state == "same" for word in words) for words in (old, new)]
+    st.write(
+        f"**Skills of the offer written in the same way:** {count[0]} of {len(old)} in your CV, "
+        f"{count[1]} of {len(new)} in the new one."
+    )
+    missing = [word.name for word in new if word.state == "missing"]
+    if missing:
+        st.caption(
+            f"Still missing, because your CV doesn't prove them: {plain(', '.join(missing))}"
+        )
+
+
+def show_letter(saved: SavedOffer, draft: documents.Draft) -> documents.Draft:
+    text = st.text_area(
+        "Your letter. You can correct it here", draft.text, height=380, key=f"letter-{saved.id}"
+    )
     if text != draft.text:
-        documents.save_draft(saved, draft.model_copy(update={"text": text}))
+        draft = draft.model_copy(update={"text": text})
+        documents.save_draft(saved, draft)
     if draft.letter.left_out:
         with st.expander(f"{len(draft.letter.left_out)} sentences were not proven", expanded=True):
             for sentence in draft.letter.left_out:
@@ -262,9 +504,7 @@ def show_letter_draft(saved: SavedOffer) -> None:
     with st.expander("Where each fact comes from"):
         for sentence in draft.letter.sentences:
             st.markdown(f"{plain(sentence.text)}  \n*Your CV: {plain(sentence.proof)}*")
-    if st.checkbox("I read every line, and everything is true.", key=f"read-{saved.id}"):
-        word = documents.letter_to_word(text, draft.letter.job_title)
-        st.download_button("Download the letter", word, f"letter-{saved.id}.docx")
+    return draft
 
 
 def main() -> None:
@@ -288,7 +528,7 @@ def main() -> None:
         return
     opened = next((o for o in offers if o.id == st.session_state.get("documents_for")), None)
     if opened:
-        show_documents(opened)
+        show_documents(opened, wanted)
         return
     chosen = choose_offers(offers)
     limit = st.session_state.setdefault("limit", PAGE_SIZE)
