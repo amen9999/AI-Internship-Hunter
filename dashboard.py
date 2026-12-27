@@ -108,8 +108,9 @@ def show_settings() -> SearchSettings:
             "Other wishes",
             first.wishes,
             key="wishes",
-            placeholder="A small company, 4 days a week",
-            help="Gemini reads this when it scores the offers. Don't write personal details.",
+            placeholder="5 to 7 months, a small company",
+            help="Gemini reads this when it scores the offers. A length such as 5 to 7 months is "
+            "also written in your CV and letter. Don't write personal details.",
         )
     wanted = SearchSettings(
         kind=kind,

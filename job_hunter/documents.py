@@ -13,14 +13,16 @@ from tempfile import TemporaryDirectory
 from pydantic import BaseModel, ValidationError
 
 from job_hunter import config, extra_facts, settings
+from job_hunter import goal as goal_writer
 from job_hunter.ats import Check, Word, important_words, reading_checks
 from job_hunter.cv_design import letter_to_pdf, letter_to_word, to_pdf, to_word
 from job_hunter.cv_reader import find_cv, read_cv
 from job_hunter.cv_writer import WrittenCV, write_cv
 from job_hunter.errors import HunterError
-from job_hunter.fact_finder import FINDER_VERSION, MY_SEARCH, Entry, find_facts
+from job_hunter.extra_facts import MY_SEARCH
+from job_hunter.fact_finder import FINDER_VERSION, Entry, find_facts
 from job_hunter.facts import choose_facts, find_availability
-from job_hunter.letter import Letter, write_letter
+from job_hunter.letter import Letter, other_language, write_letter
 from job_hunter.matching import matched_skills
 from job_hunter.online import Source, links_of, read_sources
 from job_hunter.outline import Outline, join_lines, read_outline
@@ -113,7 +115,7 @@ def draft_cv(saved: SavedOffer, language: str | None = None) -> CvDraft:
 
 def update_facts(force: bool = False, today: date | None = None) -> bool:
     """Look for facts in the pages of the user, once a day. Return True if they were read again."""
-    saved, today = extra_facts.load(), today or date.today()
+    saved, today = _with_new_goal(extra_facts.load()), today or date.today()
     if saved.checked == today and not force:
         return False
     original, anonymized = _read_original()
@@ -122,9 +124,6 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
     websites = [s for s in sources if s.about_everything and s.name.count(".")]
     if saved.note:
         sources.insert(0, Source(name=extra_facts.YOU, text=saved.note))
-    goal = _goal_of_search()
-    if goal:
-        sources.insert(0, Source(name=MY_SEARCH, text=goal))
     hidden = [
         source.model_copy(
             update={
@@ -134,13 +133,19 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
         )
         for source in sources
     ]
+    about = [source.text for source in hidden if source.about_everything]
+    goals = goal_writer.goals(settings.load(), "\n".join([anonymized, saved.note, *about]))
     entries = _entries(anonymized)
-    everything = f"{FINDER_VERSION}{anonymized}{[source.model_dump() for source in hidden]}"
+    everything = f"{FINDER_VERSION}{anonymized}{goals}{[source.model_dump() for source in hidden]}"
     read_id = hashlib.sha256(everything.encode()).hexdigest()[:16]
     if read_id == saved.read_id and not force:
         extra_facts.save(saved.model_copy(update={"checked": today}))
         return False
     found = find_facts(entries, hidden, anonymized)
+    if goals:
+        goal = goals["en" if other_language(anonymized, "fr") else "fr"]
+        found = [fact for fact in found if fact.kind != "goal"]
+        found.insert(0, extra_facts.FoundFact(kind="goal", text=goal, found=goal, source=MY_SEARCH))
     found += [
         extra_facts.FoundFact(kind="link", text=site.name, source=site.name, url=site.url)
         for site in websites
@@ -152,14 +157,20 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
     return True
 
 
-def _goal_of_search() -> str:
-    wanted = settings.load()
-    if not (wanted.available_from or wanted.wishes):
-        return ""
-    what = "an internship" if wanted.kind == "internship" else "a job"
-    start = f"Start: from {wanted.available_from:%B %Y}." if wanted.available_from else ""
-    wishes = f"Wishes: {wanted.wishes}." if wanted.wishes else ""
-    return " ".join(filter(None, (f"I look for {what}.", start, wishes)))
+def _is_from_search(fact: extra_facts.FoundFact) -> bool:
+    return fact.kind == "goal" and fact.source == MY_SEARCH and not fact.is_corrected()
+
+
+def _with_new_goal(saved: extra_facts.SavedFacts) -> extra_facts.SavedFacts:
+    """The search can change after the pages were read today."""
+    goal = next((fact for fact in saved.facts if _is_from_search(fact)), None)
+    if goal:
+        goals = goal_writer.goals(settings.load(), goal.text)
+        text = goals.get("en" if other_language(goal.text, "fr") else "fr", "")
+        if text and text != goal.text:
+            goal.text = goal.found = text
+            extra_facts.save(saved)
+    return saved
 
 
 def _entries(anonymized: str) -> list[Entry]:
@@ -183,8 +194,11 @@ def _anonymized_facts() -> extra_facts.ExtraFacts:
     def clean(text: str) -> str:
         return anonymize_cv(text).text if text else ""
 
+    goal = next((fact for fact in extra_facts.load().facts if _is_from_search(fact)), None)
+    goals = goal_writer.goals(settings.load(), goal.text) if goal and goal.used else {}
     return facts.model_copy(
         update={
+            "goals": goals,
             "goal": clean(facts.goal),
             "languages": clean(facts.languages),
             "certificates": clean(facts.certificates),
@@ -275,7 +289,7 @@ def draft_letter(saved: SavedOffer, cv: WrittenCV | None = None) -> Draft:
             # The studies have no context: their text is a title too
             fact.name = names.get(title_key(fact.context or fact.text), "")
     language = cv.language if cv else None
-    letter = write_letter(facts, saved.offer, skills, availability, language)
+    letter = write_letter(facts, saved.offer, skills, availability, language, extra.goals)
     draft = Draft(cv_id=cv_id(anonymized), letter=letter, text=letter.text)
     save_draft(saved, draft)
     return draft

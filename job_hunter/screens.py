@@ -120,7 +120,8 @@ def show_ats(saved: SavedOffer, cv: documents.CvDraft) -> None:
     missing = [word.name for word in words if word.state == "missing"]
     if missing:
         st.markdown(f"❌ Missing: {plain(', '.join(missing))}")
-    problems = [check.text for check in documents.reading_problems(cv.cv)]
+    with st.spinner("Reading the file…"):
+        problems = [check.text for check in documents.reading_problems(cv.cv)]
     for text in problems:
         st.markdown(f"⚠️ {plain(text)}")
     if not problems:

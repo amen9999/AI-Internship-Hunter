@@ -226,3 +226,17 @@ def test_a_noun_is_only_a_matter_of_style(ask):
     assert any("Start with a verb" in prompt for prompt in sent)
     # The second answer was empty, so the first one stays
     assert "Implementation of tests with Python" in texts
+
+
+def test_the_program_writes_the_goal_of_the_search(ask):
+    ask({}, "fr", True, summary=["Étudiant en dernière année", "Je cherche un stage de 9 mois"])
+    extra = ExtraFacts(
+        goals={"fr": "Recherche un stage de 5 à 7 mois", "en": "Looking for"},
+        entries={"Plateforme GitOps": "Alertes pour une application Flask"},
+    )
+    blocks = write(extra).blocks
+    (summary,) = [block for block in blocks if block.kind == "summary"]
+    assert summary.text.endswith("(Docker, ArgoCD). Recherche un stage de 5 à 7 mois.")
+    assert "9 mois" not in summary.text
+    # The candidate watched this application, and didn't necessarily write it
+    assert not any("Flask" in block.text for block in blocks if block.kind == "skills")

@@ -18,12 +18,11 @@ from job_hunter.facts import Fact
 from job_hunter.letter import _names_and_numbers, other_language, problem, second_check
 from job_hunter.matching import COMMON_WORDS, has_skill
 from job_hunter.online import Source
-from job_hunter.technologies import TECHNOLOGIES
+from job_hunter.technologies import FRAMEWORKS, TECHNOLOGIES
 from job_hunter.text import fold
 
 # Change it when the facts must be read again in a new way
-FINDER_VERSION = "2"
-MY_SEARCH = "My search"
+FINDER_VERSION = "3"
 # More lines would hide the ones that matter
 MAX_USED = 2
 MAX_SHOWN = 4
@@ -90,6 +89,10 @@ RULES = """
 - Choose what a recruiter would remember: how many resources, environments, applications, tests,
   alerts or services there are, what was automated, secured or backed up, and important tools that
   the CV doesn't name. Prefer facts with a number.
+- Only what is really in place. Leave out what the page says "can" be done, is started by hand, is
+  planned or doesn't work now, and never call it automated.
+- Write numbers with digits: "31", never "trente et une".
+- Name the tools that do the work, not the framework of the application that they serve.
 - Leave out version numbers, ports, dates, installation steps, and what the CV already says.
 - Write one line of a CV, 6 to 18 words, in this language: {language}. In French, start with a noun,
   such as "Déploiement de". In English, start with a verb in the past tense, such as "Deployed".
@@ -106,8 +109,8 @@ A candidate has a CV, and pages that they wrote about themselves. Find true fact
 that the CV doesn't have. For each one, give source_id and quote.
 
 - goal: one line in the language of the CV with what the candidate looks for: the kind of job or
-  internship, how long and from when. Leave out the field and the tools. When the pages disagree,
-  "My search" is right. quotes gives the words of every page that you used. Null if unknown.
+  internship, how long and from when. Leave out the field and the tools. quotes gives
+  the words of every page that you used. Null if unknown.
 - languages: every spoken language with its level, the native language too. Write them in the
   language of the CV, such as "Arabe : langue maternelle" and "Anglais : B2", or "Arabic: native"
   and "English: B2". Never a programming language, and never a level that is not written.
@@ -120,6 +123,30 @@ PAGE_PROMPT = """
 A candidate has this job or project in their CV, and wrote this page about it. Find up to {maximum}
 true facts on the page that would make this part of the CV stronger, the best first.
 """
+
+
+# "It can deploy" doesn't say that it does
+OPTIONAL = re.compile(r"\b(?:can|could|will|planned|by hand|peut|pourra|prevue?s?)\b")
+# How a page in the other language writes a spoken language and its level
+SPOKEN = {
+    "arabic": "arabe",
+    "english": "anglais",
+    "french": "français",
+    "german": "allemand",
+    "spanish": "espagnol",
+    "italian": "italien",
+    "portuguese": "portugais",
+    "dutch": "néerlandais",
+    "turkish": "turc",
+    "chinese": "chinois",
+    "russian": "russe",
+    "native language": "langue maternelle",
+    "native": "langue maternelle",
+    "fluent": "courant",
+    "intermediate": "intermédiaire",
+    "beginner": "débutant",
+    "level": "niveau",
+}
 
 
 def find_facts(entries: list[Entry], sources: list[Source], cv: str) -> list[FoundFact]:
@@ -143,6 +170,10 @@ def find_facts(entries: list[Entry], sources: list[Source], cv: str) -> list[Fou
     def add(kind, text, quotes, source: Source, level="sure", entry: Entry | None = None) -> None:
         text = " ".join(text.split()).strip().rstrip(".")
         proof = "\n".join(quotes)
+        if kind == "language":
+            text = _spoken(text, language)
+        if kind == "entry" and OPTIONAL.search(fold(proof)):
+            return
         if kind == "goal":
             # The parts of a goal are often far from each other
             proof += "\n" + _lines_about_the_goal(sources)
@@ -231,11 +262,16 @@ def _ask_general(general, entries, sources, cv, rules, add) -> None:
 
 
 def _is_general(source: Source) -> bool:
-    return source.about_everything or source.name in (YOU, MY_SEARCH)
+    return source.about_everything or source.name == YOU
 
 
 def _is_on(quote: str, source: Source) -> bool:
-    return bool(quote.strip()) and _flat(quote) in _flat(source.text)
+    page = _flat(source.text)
+    # Gemini sometimes puts the title of the section in front of the words
+    _, _, words = quote.partition(":")
+    return bool(quote.strip()) and (
+        _flat(quote) in page or (len(words.split()) >= 4 and _flat(words) in page)
+    )
 
 
 def _lines_about_the_goal(sources: list[Source]) -> str:
@@ -252,12 +288,15 @@ def _lines_about_the_goal(sources: list[Source]) -> str:
 def _limit(facts: list[FoundFact]) -> list[FoundFact]:
     shown: dict[str, int] = {}
     used: dict[str, int] = {}
-    result, texts = [], set()
-    for fact in facts:
-        key = (fact.entry, fold(fact.text))
-        if key in texts:
+    result: list[FoundFact] = []
+    for fact in sorted(facts, key=lambda fact: -_value(fact) if fact.kind == "entry" else 0):
+        same = (f for f in result if (f.kind, f.entry) == (fact.kind, fact.entry))
+        if any(
+            fold(f.text) == fold(fact.text)
+            or (fact.kind == "entry" and _say_the_same(fact.text, f.text))
+            for f in same
+        ):
             continue
-        texts.add(key)
         if fact.kind == "entry":
             if shown.get(fact.entry, 0) == MAX_SHOWN:
                 continue
@@ -341,15 +380,39 @@ def _is_new(text: str, known: str) -> bool:
     if any(_say_the_same(text, line) for line in known.split("\n")[1:]):
         return False
     tools = [name for name in TECHNOLOGIES if has_skill(name, text)]
-    return any(not has_skill(tool, known) for tool in tools) or any(
+    if any(not has_skill(tool, known) for tool in tools) or any(
         _flat(word) not in _flat(known) for word in _names_and_numbers(text)
-    )
+    ):
+        return True
+    # "Sauvegardes quotidiennes" has no name and no number, but the CV can say nothing about it
+    words, before = _stems(text), _stems(known)
+    return len(words - before) >= 3 and len(words - before) >= 0.6 * len(words)
+
+
+def _value(fact: FoundFact) -> int:
+    """A number is what a recruiter remembers best, then a tool."""
+    tools = [t for t in TECHNOLOGIES if has_skill(t, fact.text) and fold(t) not in FRAMEWORKS]
+    return 2 * bool(re.search(r"\d", fact.text)) + bool(tools)
+
+
+def _stems(text: str) -> set[str]:
+    return {word[:5] for word in re.findall(r"[^\W_]{4,}", fold(text))} - {"avec", "with"}
+
+
+def _spoken(text: str, language: str) -> str:
+    """ "Arabic: Native" is "Arabe : langue maternelle" in a French CV."""
+    other = SPOKEN if language == "fr" else {fold(fr): en for en, fr in SPOKEN.items()}
+    names = "|".join(sorted(other, key=len, reverse=True))
+    text = re.sub(rf"\b(?:{names})\b", lambda m: other[fold(m[0])], text, flags=re.IGNORECASE)
+    name, colon, level = (part.strip() for part in text.partition(":"))
+    if not colon:
+        return text
+    return f"{name[:1].upper()}{name[1:]}{' : ' if language == 'fr' else ': '}{level}"
 
 
 def _say_the_same(one: str, other: str) -> bool:
     """ "Logs with Loki" and "Logs with Alloy and Loki" would look like a repetition."""
-    a, b = ({word[:5] for word in re.findall(r"[^\W_]{4,}", fold(text))} for text in (one, other))
-    a, b = a - {"avec", "with"}, b - {"avec", "with"}
+    a, b = _stems(one), _stems(other)
     if re.search(r"\d", one) and not re.search(r"\d", other):
         return False
     return len(a & b) >= 3 and len(a & b) >= 0.6 * min(len(a), len(b))

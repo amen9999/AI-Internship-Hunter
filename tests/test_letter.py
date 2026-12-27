@@ -9,6 +9,7 @@ from job_hunter.letter import (
     Rewritten,
     Verdict,
     Verdicts,
+    _bad_style,
     join_facts,
     problem,
     unnamed,
@@ -293,3 +294,14 @@ def test_two_facts_of_one_job_make_one_sentence():
     ]
     texts = [fact.text for fact in join_facts(facts)]
     assert texts == ["Terraform\nCloudWatch", "Docker", "Degree", "Course"]
+
+
+def test_a_noun_instead_of_the_verb_is_bad_style():
+    assert _bad_style("J'ai assuré la mise en œuvre d'une plateforme")
+    assert _bad_style("En stage, j'ai réalisé l'automatisation des tests")
+    assert not _bad_style("J'ai réalisé une application")
+
+
+def test_a_number_can_be_a_word_in_the_proof():
+    assert not problem("Mise en place de 3 alarmes", "Three alarms")
+    assert problem("Mise en place de 4 alarmes", "Three alarms")

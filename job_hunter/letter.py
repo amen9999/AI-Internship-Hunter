@@ -24,6 +24,7 @@ from job_hunter.dates import MONTH_NAMES, split_dates
 from job_hunter.deadlines import month_number
 from job_hunter.errors import HunterError
 from job_hunter.facts import MIN_FACTS, Availability, Fact
+from job_hunter.goal import for_letter
 from job_hunter.matching import has_skill
 from job_hunter.offers import Offer
 from job_hunter.technologies import TECHNOLOGIES
@@ -94,8 +95,11 @@ RULES = """
 - When the context changes, the sentence must say the new name: a tool of a school project must
   not look like a tool of the job before it.
 - In English, use American spelling.
+- Use the verb of the action itself: "j'ai automatisé" and never "j'ai réalisé l'automatisation" or
+  "j'ai assuré la mise en œuvre", "I deployed" and never "I carried out the deployment".
 - Studies that go on: "I have been studying ... since 2024" or "J'étudie
-  l'informatique à l'Université ... depuis 2024". Never copy a title with its dash.
+  l'informatique à l'Université ... depuis 2024". Say the field only once, and never copy a title
+  with its dash.
 - The sentences follow each other in the letter: don't start them all in the same way.
 """
 
@@ -166,7 +170,7 @@ CLAIMS = [
     r"months?|mois",
     r"expert\w*|proficien\w*|maitris\w*|mastered|mastery",
     r"awards?|won|prix|laureat\w*",
-    r"production",
+    r"production|prod",
     r"clients?|customers?",
     INTERNSHIP,
     r"administ\w*",
@@ -179,6 +183,20 @@ NUMBER_WORDS = (
     r"|deux|trois|quatre|cinq|sept|huit|neuf|dix|dizaines?|centaines?|milliers?"
 )
 
+DIGITS = {
+    word: str(number)
+    for words in (
+        "two three four five six seven eight nine ten",
+        "deux trois quatre cinq six sept huit neuf dix",
+    )
+    for number, word in enumerate(words.split(), 2)
+}
+# "J'ai assuré la mise en œuvre", where a person says "j'ai mis en œuvre"
+NOUN_AS_VERB = re.compile(
+    r"\bj'(?:y )?ai (?:aussi |egalement )?(?:realise|assure|effectue|procede a) "
+    r"(?:la |le |les |l')\w+(?:tion|ment|mise en|sion)\b|\bassure la (?:mise en|gestion)"
+)
+
 # Words that show the language of a sentence
 COMMON_WORDS = {
     "fr": set("je j le la les des du une un et avec dans pour sur en mon ma mes au aux ai".split()),
@@ -189,7 +207,6 @@ PHRASES = {
         "greeting": "Madame, Monsieur,",
         "opening": "Je vous adresse ma candidature pour l'offre «\u00a0{title}\u00a0»{company}.",
         "company": " chez {name}",
-        "skill": "Mon CV comprend aussi cette compétence citée dans votre offre : {skills}.",
         "skills": "Mon CV comprend aussi ces compétences citées dans votre offre : {skills}.",
         "and": " et ",
         "task": "Dans cette offre, cette mission m'intéresse particulièrement : "
@@ -204,7 +221,6 @@ PHRASES = {
         "greeting": "Dear hiring team,",
         "opening": "I am writing to apply for the “{title}” position{company}.",
         "company": " at {name}",
-        "skill": "My CV also includes this skill from your offer: {skills}.",
         "skills": "My CV also includes these skills from your offer: {skills}.",
         "and": " and ",
         "task": "In this offer, I am especially interested in this task: “{task}”.",
@@ -222,8 +238,12 @@ def write_letter(
     skills: list[str],
     availability: Availability | None = None,
     language: Literal["fr", "en"] | None = None,
+    goals: dict[str, str] | None = None,
 ) -> Letter:
-    """`language` is the one of the offer, unless another one is given."""
+    """`language` is the one of the offer, unless another one is given.
+
+    `goals` has the sentence about what the candidate looks for, in each language.
+    """
     facts = join_facts(facts)
     page = f"{offer.title}\n{offer.company}\n{offer.location}\n{offer.description[:MAX_OFFER]}"
     items = [
@@ -240,7 +260,7 @@ def write_letter(
         answer = answer.model_copy(update={"language": language})
     texts = _by_fact(answer.sentences, range(len(facts)))
     not_proven = check(texts, facts, answer.language)
-    style = {n: "A title with its dash is not a sentence." for n, t in texts.items() if " — " in t}
+    style = {n: reason for n, text in texts.items() if (reason := _bad_style(text))}
     refused = style | unnamed(texts, facts) | not_proven
     if refused:
         again = [
@@ -262,7 +282,8 @@ def write_letter(
         for number in unnamed({n: t for n, t in texts.items() if n not in refused}, facts):
             name = split_dates(facts[number].name or facts[number].context)[0]
             texts[number] = PHRASES[answer.language]["named"].format(name=name, text=texts[number])
-    return build_letter(answer, texts, refused, facts, offer, skills, availability)
+    goal = (goals or {}).get(answer.language, "")
+    return build_letter(answer, texts, refused, facts, offer, skills, availability, goal)
 
 
 def language_rule(language: str | None) -> str:
@@ -277,6 +298,7 @@ def build_letter(
     offer: Offer,
     skills: list[str],
     availability: Availability | None,
+    goal: str = "",
 ) -> Letter:
     phrases = PHRASES[answer.language]
     used, left_out = {}, []
@@ -310,14 +332,18 @@ def build_letter(
     if len(task.split()) >= 3 and _flat(task) in page and _is_in(task, answer.language):
         last.append(phrases["task"].format(task=" ".join(task.split())))
     sentences = [Sentence(text=text, proof=facts[n].proof()) for n, text in used.items()]
-    if availability:
+    if goal:
+        last.append(for_letter(goal, answer.language))
+        sentences.append(Sentence(text=last[-1], proof=goal))
+    elif availability:
         last.append(_availability_sentence(availability, answer.language))
         sentences.append(Sentence(text=last[-1], proof=availability.line))
     paragraphs = [
         phrases["greeting"],
         phrases["opening"].format(title=title, company=company),
         body,
-        _skills_sentence(others, phrases),
+        # One skill alone would look poor
+        _skills_sentence(others, phrases) if len(others) > 1 else "",
         " ".join(last),
         phrases["thanks"],
         phrases["closing"],
@@ -416,6 +442,9 @@ def problem(text: str, proof: str, translated: bool = False) -> str | None:
         folded = folded.replace("engineering degree", "engineering")
     if re.search(r"\b(?:fin d'etudes|pfe)\b", flat_proof):
         folded = re.sub(r"\bfinal[- ]year\b", "final", folded)
+    # "three" and "trois" are both 3
+    folded = _with_digits(folded)
+    flat_proof += f" {_with_digits(flat_proof)}"
     # An internship is an experience
     if re.search(rf"\b(?:{INTERNSHIP})\b", flat_proof):
         flat_proof += " experience"
@@ -433,7 +462,7 @@ def problem(text: str, proof: str, translated: bool = False) -> str | None:
             missing.append(found.group())
     missing += [
         word
-        for word in re.findall(rf"\b(?:{NUMBER_WORDS})\b", folded)
+        for word in re.findall(rf"\b(?:\d+|{NUMBER_WORDS})\b", folded)
         if not _contains(flat_proof, word)
     ]
     months, proof_months = _months(folded), _months(flat_proof)
@@ -460,10 +489,7 @@ def _availability_sentence(availability: Availability, language: str) -> str:
 
 
 def _skills_sentence(skills: list[str], phrases: dict[str, str]) -> str:
-    if not skills:
-        return ""
-    phrase = phrases["skill" if len(skills) == 1 else "skills"]
-    return phrase.format(skills=_join(skills, phrases["and"]))
+    return phrases["skills"].format(skills=_join(skills, phrases["and"]))
 
 
 def join_facts(facts: list[Fact]) -> list[Fact]:
@@ -476,6 +502,20 @@ def join_facts(facts: list[Fact]) -> list[Fact]:
         else:
             result.append(fact)
     return result
+
+
+def _bad_style(text: str) -> str:
+    if " — " in text:
+        return "A title with its dash is not a sentence."
+    if NOUN_AS_VERB.search(_flat(text)):
+        return "Use the verb of the action itself, such as « j'ai automatisé »."
+    if len(re.findall(r"\binformatique\b", _flat(text))) > 1:
+        return "It says « informatique » twice."
+    return ""
+
+
+def _with_digits(flat: str) -> str:
+    return re.sub(r"\b[a-z]+\b", lambda word: DIGITS.get(word[0], word[0]), flat)
 
 
 def _with_article(text: str) -> str:

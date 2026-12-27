@@ -88,7 +88,7 @@ Add your CV and check the text that Gemini will read. Then fill in your search a
 | Level | Junior, middle, senior or any, for jobs only |
 | City, remote only | Optional, to search in one place or from home |
 | I can start from | Marks the offers that start before this date |
-| Other wishes | Free text that Gemini uses for the score, such as "a small company" |
+| Other wishes | Free text that Gemini uses for the score, such as "a small company". A length such as "5 to 7 months" is also written in the CV and letter |
 
 Your search is saved in `data/search.json`. Git ignores this file, like your CV, your keys and your offers.
 

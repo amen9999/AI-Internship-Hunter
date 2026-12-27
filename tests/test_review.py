@@ -30,3 +30,9 @@ def test_an_offer_is_ready_without_the_evaluation(project, prompts, monkeypatch)
     store = pipeline.open_store()
     assert autopilot.run(settings.load(), store, print) == 2
     assert review.saved_review(autopilot.to_answer(store)[0]) is None
+
+
+def test_the_advice_of_a_job_site_is_left_out():
+    offer = "Job Description\nWe use Docker"
+    assert review._offer_only(f"Recruiter tips: put Docker first\n{offer}") == offer
+    assert review._offer_only(f"Paris\n{offer}") == f"Paris\n{offer}"

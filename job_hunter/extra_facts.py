@@ -10,6 +10,7 @@ from job_hunter import config
 from job_hunter.text import fold
 
 YOU = "You"
+MY_SEARCH = "My search"
 
 
 class ExtraFacts(BaseModel):
@@ -23,6 +24,8 @@ class ExtraFacts(BaseModel):
     links: str = ""
     # More facts about a job or project of the CV, by its title
     entries: dict[str, str] = {}
+    # The goal by language, when it comes from the search settings
+    goals: dict[str, str] = {}
 
 
 class FoundFact(BaseModel):

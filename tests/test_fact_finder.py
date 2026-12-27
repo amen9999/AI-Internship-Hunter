@@ -14,6 +14,7 @@ from job_hunter.fact_finder import (
     PageFact,
     Quote,
     _is_new,
+    _spoken,
     find_facts,
 )
 from job_hunter.letter import Verdict, Verdicts
@@ -41,7 +42,11 @@ PIPELINE = Entry(
 )
 ENTRIES = [JOB, CLOUD, PROJECT, PIPELINE]
 SOURCES = [
-    Source(name="My search", text="I look for an internship. Start: from February 2027."),
+    Source(
+        name="profile",
+        about_everything=True,
+        text="I look for an internship. Start: from February 2027.",
+    ),
     Source(
         name="zoe.example.org",
         about_everything=True,
@@ -67,7 +72,7 @@ def answer(monkeypatch):
 
         def ask(prompt, kind, model=None):
             if kind is FinderAnswer:
-                # Its pages are only "My search" and the portfolio
+                # Its pages are only the profile and the portfolio
                 facts = [f for f in result.facts if f.source_id < 2]
                 return result.model_copy(update={"facts": facts})
             if kind is PageAnswer:
@@ -158,6 +163,35 @@ def test_a_line_that_repeats_the_cv_is_left_out():
     known = "Observability\nCentralisé les logs avec Loki afin de simplifier le diagnostic"
     assert not _is_new("Centralisation des logs avec Grafana Alloy et Loki", known)
     assert _is_new("Envoi des alertes par email avec Alertmanager", known)
+
+
+def test_a_possible_deployment_is_not_a_fact(answer):
+    page = SOURCES[4]
+    page.text += " It can deploy to 3 servers."
+    try:
+        quote = "It can deploy to 3 servers."
+        assert not answer(facts=[fact(PROJECT, "monitor", quote, "Déploiement vers 3 serveurs")])
+    finally:
+        page.text = "Fires 6 alerts."
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "result"),
+    [
+        ("Arabic: Native", "fr", "Arabe : langue maternelle"),
+        ("French: Level B2", "fr", "Français : niveau B2"),
+        ("Anglais : B2", "fr", "Anglais : B2"),
+        ("Arabe : langue maternelle", "en", "Arabic: native"),
+    ],
+)
+def test_languages_are_in_the_language_of_the_cv(text, language, result):
+    assert _spoken(text, language) == result
+
+
+def test_a_fact_without_a_name_or_number_can_be_new():
+    text = "Sauvegardes quotidiennes de la base avec restauration vérifiée"
+    assert _is_new(text, "Stage\nPlateforme avec Kubernetes")
+    assert not _is_new(text, "Stage\nSauvegardes quotidiennes de la base et restauration")
 
 
 def test_only_two_facts_for_each_job_are_ticked(answer):
