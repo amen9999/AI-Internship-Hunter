@@ -1,7 +1,7 @@
 import pytest
 
-from internship_hunter.errors import HunterError
-from internship_hunter.privacy import anonymize
+from job_hunter.errors import HunterError
+from job_hunter.privacy import anonymize
 
 # An invented person
 NAME = "Zoé Marie Karoui"

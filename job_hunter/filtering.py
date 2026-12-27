@@ -1,4 +1,4 @@
-"""Keeps the offers a student can apply to: internships and first jobs.
+"""Keeps the offers of the right kind: internships, or jobs of the wanted level.
 
 The title decides first, because a description often names other people:
 "you report to the engineering manager" doesn't make the offer a manager job.
@@ -7,8 +7,9 @@ All the texts are folded (lowercase, no accents) before they are compared.
 
 import re
 
-from internship_hunter.offers import Offer
-from internship_hunter.text import fold
+from job_hunter.offers import Offer
+from job_hunter.settings import SearchSettings
+from job_hunter.text import fold
 
 
 def _words(*words: str) -> re.Pattern:
@@ -44,11 +45,13 @@ INTERNSHIP = _words(
     r"stagista",
     r"afstudeerstage",
     r"stagiair",
+    r"estagi(?:os?|ari[oa]s?)",
+    r"staz",
+    r"stazyst(?:a|ka)",
+    r"praktik(?:ant|plats)?",
 )
-FIRST_JOB = _words(r"junior", r"jr", r"graduate", r"entry[ -]level", r"debutante?")
-NOT_FOR_STUDENTS = _words(
-    r"cdi",
-    r"permanent",
+JUNIOR = _words(r"junior", r"jr", r"graduate", r"entry[ -]level", r"debutante?")
+SENIORITY = [
     r"senior",
     r"sr",
     r"lead",
@@ -62,7 +65,9 @@ NOT_FOR_STUDENTS = _words(
     r"expert",
     r"confirme",
     r"experimente",
-)
+]
+SENIOR = _words(*SENIORITY)
+NOT_FOR_STUDENTS = _words(r"cdi", r"permanent", *SENIORITY)
 
 # Sentences that say the offer itself is an internship
 INTERNSHIP_DESCRIPTION = re.compile(
@@ -71,8 +76,8 @@ INTERNSHIP_DESCRIPTION = re.compile(
     r"|stage (?:de|d.une duree de) \d|duree du stage|offre de stage)\b"
 )
 
-YEAR = r"(?:years?|yrs|ans|annees|anos|anni|jaar)"
-EXPERIENCE = r"(?:experience|experiencia|esperienza|ervaring)"
+YEAR = r"(?:years?|yrs|ans|annees|anos|anni|jaar|jahren?)"
+EXPERIENCE = r"(?:experience|experiencia|esperienza|ervaring|\w*erfahrung)"
 YEARS = re.compile(
     # "3-5 years of experience"
     rf"\b(\d{{1,2}}) ?\+?(?: ?(?:-|to|a|ou|or) ?\d{{1,2}})? ?\+? ?{YEAR}\b"
@@ -80,12 +85,18 @@ YEARS = re.compile(
     # "experience: 3 years"
     rf"|\b{EXPERIENCE}[^.\n\d]{{0,30}}(\d{{1,2}}) ?\+? ?{YEAR}\b"
 )
-MAX_YEARS = 1
+MAX_YEARS = {"internship": 1, "junior": 2, "middle": 5}
 
 
 def required_years(folded_description: str) -> int:
     """The highest number of years of experience asked for, or 0."""
     return max((int(a or b) for a, b in YEARS.findall(folded_description)), default=0)
+
+
+def fits(offer: Offer, settings: SearchSettings) -> bool:
+    if settings.kind == "internship":
+        return is_internship(offer)
+    return is_job(offer, settings.roles, settings.level)
 
 
 def is_internship(offer: Offer) -> bool:
@@ -96,10 +107,29 @@ def is_internship(offer: Offer) -> bool:
         return False
     if INTERNSHIP.search(title):
         return True
-    if NOT_FOR_STUDENTS.search(title) or required_years(description) > MAX_YEARS:
+    if NOT_FOR_STUDENTS.search(title) or required_years(description) > MAX_YEARS["internship"]:
         return False
-    return bool(
-        FIRST_JOB.search(title)
-        or any(fold(name).startswith("intern") for name in offer.employment_types)
-        or INTERNSHIP_DESCRIPTION.search(description)
-    )
+    return bool(_has_intern_type(offer) or INTERNSHIP_DESCRIPTION.search(description))
+
+
+def is_job(offer: Offer, roles: list[str], level: str = "any") -> bool:
+    title = NOT_AN_INTERNSHIP.sub(" ", fold(offer.title))
+    # In "Stage Manager" or "Product Manager", the words of the wanted job say nothing about
+    # the contract or the level
+    for role in roles:
+        title = title.replace(fold(role), " ")
+
+    only_intern = _has_intern_type(offer) and len(offer.employment_types) == 1
+    if INTERNSHIP.search(title) or only_intern:
+        return False
+    if level == "any":
+        return True
+    if level == "senior":
+        return not JUNIOR.search(title)
+    if SENIOR.search(title) or (level == "middle" and JUNIOR.search(title)):
+        return False
+    return required_years(fold(offer.description)) <= MAX_YEARS[level]
+
+
+def _has_intern_type(offer: Offer) -> bool:
+    return any(fold(name).startswith("intern") for name in offer.employment_types)

@@ -1,8 +1,8 @@
 import pytest
 
-from internship_hunter.filtering import is_internship, required_years
-from internship_hunter.offers import Offer
-from internship_hunter.text import fold
+from job_hunter.filtering import is_internship, is_job, required_years
+from job_hunter.offers import Offer
+from job_hunter.text import fold
 
 
 @pytest.mark.parametrize(
@@ -17,12 +17,13 @@ from internship_hunter.text import fold
         ("Beca en prácticas DevOps", ""),
         ("Cloud Co-Ops, Summer 2027", ""),
         ("Praktikant (m/w/d) DevOps", ""),
-        ("Junior Cloud Engineer", "0-1 year of experience."),
-        ("Graduate DevOps Engineer", ""),
+        ("Estágio em Marketing", ""),
+        ("Praktikant Vertrieb", ""),
+        ("Staż - analityk", ""),
         ("Cloud Engineer", "Stage de fin d'études de 6 mois."),
     ],
 )
-def test_keeps_offers_for_students(title, description):
+def test_keeps_internships(title, description):
     assert is_internship(Offer(title=title, description=description))
 
 
@@ -33,7 +34,8 @@ def test_keeps_offers_for_students(title, description):
         ("Cloud Engineer", "Manage our internal platform."),
         ("DevOps Engineer - Early Stage Startup", ""),
         ("Senior DevOps Engineer", "You will mentor our interns. This internship program..."),
-        ("Junior DevOps Engineer", "At least 3 years of experience."),
+        ("Junior DevOps Engineer", "No experience needed."),
+        ("Graduate Nurse", ""),
         ("Lead Cloud Engineer", "Entry level salary."),
         ("DevOps Engineer", "At this stage we need help with Docker."),
         ("Example Cloud - DevOps - CDI Paris", "Stage de fin d'études accepté comme expérience."),
@@ -57,8 +59,38 @@ def test_uses_the_employment_type():
         ("Expérience de 4 ans minimum", 4),
         ("2 à 3 ans d'expérience", 2),
         ("Contract of 2 years", 0),
+        ("Mindestens 3 Jahre Berufserfahrung", 3),
         ("No experience needed", 0),
     ],
 )
 def test_reads_the_years_of_experience(text, years):
     assert required_years(fold(text)) == years
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "levels"),
+    [
+        ("Data Analyst", "", "junior middle senior"),
+        ("Junior Data Analyst", "", "junior"),
+        ("Senior Data Analyst", "", "senior"),
+        ("Data Analyst", "4 years of experience.", "middle senior"),
+        ("Data Analyst", "8 years of experience.", "senior"),
+        # "Manager" is part of the wanted job here, so it isn't a level
+        ("Product Manager", "", "junior middle senior"),
+        ("Engineering Manager", "", "senior"),
+        ("Stage Manager", "", "junior middle senior"),
+        ("Data Analyst Intern", "", ""),
+        ("Stage Data Analyst", "", ""),
+    ],
+)
+def test_keeps_jobs_of_the_wanted_level(title, description, levels):
+    roles = ["Data Analyst", "Product Manager", "Stage Manager"]
+    offer = Offer(title=title, description=description)
+    kept = [level for level in ("junior", "middle", "senior") if is_job(offer, roles, level)]
+    assert kept == levels.split()
+    assert is_job(offer, roles) == bool(levels)
+
+
+def test_the_type_of_the_contract_tells_an_internship_from_a_job():
+    assert not is_job(Offer(title="Data Analyst", employment_types=["INTERN"]), [])
+    assert is_job(Offer(title="Data Analyst", employment_types=["FULLTIME", "INTERN"]), [])

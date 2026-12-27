@@ -4,17 +4,17 @@ from io import BytesIO
 import pytest
 from docx import Document
 
-from internship_hunter import config, documents, gemini
-from internship_hunter.errors import HunterError
-from internship_hunter.outline import (
+from job_hunter import config, documents, gemini
+from job_hunter.errors import HunterError
+from job_hunter.outline import (
     EntryAnswer,
     OutlineAnswer,
     SectionAnswer,
     build_outline,
     separate_labels,
 )
-from internship_hunter.privacy import anonymize
-from internship_hunter.tailored_cv import reorder
+from job_hunter.privacy import anonymize
+from job_hunter.tailored_cv import reorder
 
 LINES = """Zoé
 Karoui

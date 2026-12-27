@@ -2,8 +2,8 @@ import pytest
 from docx import Document
 from docx.oxml import parse_xml
 
-from internship_hunter.cv_reader import find_cv, read_cv
-from internship_hunter.errors import HunterError
+from job_hunter.cv_reader import find_cv, read_cv
+from job_hunter.errors import HunterError
 
 TEXT_BOX = """
 <w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"

@@ -1,7 +1,7 @@
 """Puts the parts of the CV that matter for an offer first. It never changes a word."""
 
-from internship_hunter.matching import has_skill
-from internship_hunter.outline import Entry, Lines, Outline, Section
+from job_hunter.matching import has_skill
+from job_hunter.outline import Entry, Lines, Outline, Section
 
 # Jobs and degrees stay in the order of their dates
 KEEP_ORDER = ("experience", "education")

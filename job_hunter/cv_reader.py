@@ -6,7 +6,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from pypdf import PdfReader
 
-from internship_hunter.errors import HunterError
+from job_hunter.errors import HunterError
 
 FILE_NAME = "original_cv"
 MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"

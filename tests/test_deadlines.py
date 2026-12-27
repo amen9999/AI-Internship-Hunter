@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from internship_hunter.deadlines import verified_deadline, verified_start
+from job_hunter.deadlines import verified_deadline, verified_start
 
 
 @pytest.mark.parametrize(

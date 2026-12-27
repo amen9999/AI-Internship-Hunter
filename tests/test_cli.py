@@ -1,6 +1,6 @@
-from internship_hunter import cli, config, gemini, pipeline
-from internship_hunter.errors import HunterError
-from internship_hunter.page import Page
+from job_hunter import cli, config, gemini, pipeline
+from job_hunter.errors import HunterError
+from job_hunter.page import Page
 
 
 def titles(offers):
@@ -84,3 +84,21 @@ def test_explains_what_is_missing(project, monkeypatch, capsys):
     monkeypatch.delenv("CANDIDATE_NAME")
     assert cli.main([]) == 1
     assert "CANDIDATE_NAME is missing" in capsys.readouterr().out
+
+
+def test_offers_are_scored_again_when_the_search_changes(project, prompts):
+    cli.main([])
+    cli.main(["match", "--countries", "Spain"])
+    assert len(prompts) == 2
+    cli.main(["match", "--roles", "Data Analyst"])
+    assert len(prompts) == 3
+    assert "- jobs: Data Analyst" in prompts[2]
+
+
+def test_an_incomplete_search_sends_nothing(project, prompts, capsys):
+    config.SEARCH_FILE.unlink()
+    assert cli.main([]) == 1
+    assert "Add at least one job title" in capsys.readouterr().out
+    assert cli.main(["--roles", "Nurse", "--kind", "job"]) == 1
+    assert "at least one country" in capsys.readouterr().out
+    assert prompts == []

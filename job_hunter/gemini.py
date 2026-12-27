@@ -6,8 +6,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
-from internship_hunter.config import model_name, required_setting
-from internship_hunter.errors import HunterError
+from job_hunter.config import model_name, required_setting
+from job_hunter.errors import HunterError
 
 Answer = TypeVar("Answer", bound=BaseModel)
 

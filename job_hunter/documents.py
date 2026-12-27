@@ -14,19 +14,19 @@ from docx.enum.text import WD_TAB_ALIGNMENT
 from docx.shared import Cm, Pt
 from pydantic import BaseModel, ValidationError
 
-from internship_hunter import config
-from internship_hunter.cv_reader import find_cv, read_cv
-from internship_hunter.deadlines import MONTHS
-from internship_hunter.errors import HunterError
-from internship_hunter.facts import choose_facts, find_availability
-from internship_hunter.letter import Letter, write_letter
-from internship_hunter.matching import matched_skills, skill_places
-from internship_hunter.outline import Outline, read_outline
-from internship_hunter.pipeline import cv_id, saved_profile
-from internship_hunter.privacy import anonymize
-from internship_hunter.store import SavedOffer
-from internship_hunter.tailored_cv import join_lines, reorder
-from internship_hunter.text import fold
+from job_hunter import config
+from job_hunter.cv_reader import find_cv, read_cv
+from job_hunter.deadlines import MONTHS
+from job_hunter.errors import HunterError
+from job_hunter.facts import choose_facts, find_availability
+from job_hunter.letter import Letter, write_letter
+from job_hunter.matching import matched_skills, skill_places
+from job_hunter.outline import Outline, read_outline
+from job_hunter.pipeline import cv_id, saved_profile
+from job_hunter.privacy import anonymize
+from job_hunter.store import SavedOffer
+from job_hunter.tailored_cv import join_lines, reorder
+from job_hunter.text import fold
 
 # The contact details are at the top of a CV
 HEADER_LINES = 12
@@ -40,7 +40,7 @@ class SavedOutline(BaseModel):
 class Draft(BaseModel):
     cv_id: str
     letter: Letter
-    # The letter after the student's changes
+    # The letter after the candidate's changes
     text: str
 
 

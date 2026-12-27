@@ -7,16 +7,17 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, ValidationError
 
-from internship_hunter import config
-from internship_hunter.cv_reader import find_cv, read_cv
-from internship_hunter.errors import HunterError
-from internship_hunter.filtering import is_internship
-from internship_hunter.matching import assess, relevance
-from internship_hunter.page import open_page
-from internship_hunter.privacy import AnonymizedCV, anonymize
-from internship_hunter.profile import CandidateProfile, analyze_cv
-from internship_hunter.sources import MAX_DESCRIPTION, find_offers
-from internship_hunter.store import SavedOffer, Store
+from job_hunter import config
+from job_hunter.cv_reader import find_cv, read_cv
+from job_hunter.errors import HunterError
+from job_hunter.filtering import fits
+from job_hunter.matching import assess, relevance
+from job_hunter.page import open_page
+from job_hunter.privacy import AnonymizedCV, anonymize
+from job_hunter.profile import CandidateProfile, analyze_cv
+from job_hunter.settings import SearchSettings
+from job_hunter.sources import MAX_DESCRIPTION, find_offers
+from job_hunter.store import SavedOffer, Store
 
 Log = Callable[[str], None]
 
@@ -71,12 +72,15 @@ def update_profile(log: Log, force: bool = False) -> SavedProfile:
     return saved
 
 
-def search(countries: list[str], store: Store, log: Log) -> int:
-    """Find offers and save the internships. Return how many are new."""
-    offers = find_offers(countries, store, log)
-    internships = [offer for offer in offers if is_internship(offer)]
-    added = store.add(internships)
-    log(f"{len(offers)} offers found, {len(internships)} for students or beginners, {added} new.")
+def search(settings: SearchSettings, store: Store, log: Log) -> int:
+    """Find offers and save those of the right kind. Return how many are new."""
+    problem = settings.missing()
+    if problem:
+        raise HunterError(problem)
+    offers = find_offers(settings, store, log)
+    kept = [offer for offer in offers if fits(offer, settings)]
+    added = store.add(kept)
+    log(f"{len(offers)} offers found, {len(kept)} of the right kind, {added} new.")
     return added
 
 
@@ -105,16 +109,23 @@ def check_pages(store: Store, log: Log) -> None:
     log(f"{states.count('closed')} closed, {states.count('unknown')} could not be checked.")
 
 
-def score(saved: SavedProfile, store: Store, log: Log) -> None:
-    """Let Gemini read the offers that have no score for this CV yet."""
+def score_id(saved: SavedProfile, settings: SearchSettings) -> str:
+    return hashlib.sha256((saved.cv_id + settings.for_scoring()).encode()).hexdigest()[:16]
+
+
+def score(saved: SavedProfile, settings: SearchSettings, store: Store, log: Log) -> None:
+    """Let Gemini read the offers that have no score for this CV and this search yet."""
+    scored_for = score_id(saved, settings)
     waiting = [
         offer
         for offer in store.all()
-        if offer.cv_id != saved.cv_id
+        if offer.scored_for != scored_for
         and offer.status in ("new", "interested")
         and not offer.is_closed()
     ]
-    waiting.sort(key=lambda offer: relevance(saved.profile, offer.offer), reverse=True)
+    waiting.sort(
+        key=lambda offer: relevance(saved.profile, offer.offer, settings.roles), reverse=True
+    )
     if not waiting:
         log("Every offer already has a score.")
         return
@@ -124,12 +135,12 @@ def score(saved: SavedProfile, store: Store, log: Log) -> None:
         group = waiting[start : start + size]
         log(f"Gemini is reading offers {start + 1} to {start + len(group)} of {len(waiting)}...")
         try:
-            results = assess(saved.profile, group)
+            results = assess(saved.profile, group, settings)
         except HunterError as error:
             log(f"Warning: Gemini stopped, so some offers have no score yet. {error}")
             break
         for number, (offer, assessment) in results.items():
-            store.save_assessment(number, assessment, saved.cv_id, offer)
+            store.save_assessment(number, assessment, scored_for, offer)
         scored += len(results)
     left = len(waiting) - scored
     log(f"{scored} offers scored." + (f" {left} wait for the next run." if left else ""))

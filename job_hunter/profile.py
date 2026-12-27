@@ -2,8 +2,8 @@
 
 from pydantic import BaseModel, Field
 
-from internship_hunter import gemini
-from internship_hunter.technologies import TECHNOLOGIES
+from job_hunter import gemini
+from job_hunter.technologies import TECHNOLOGIES
 
 
 class Education(BaseModel):
@@ -67,7 +67,7 @@ def analyze_cv(anonymized_cv: str) -> CandidateProfile:
 def add_known_technologies(profile: CandidateProfile, anonymized_cv: str) -> CandidateProfile:
     """Add the technologies that are written in the CV and that Gemini missed."""
     # Imported here because matching.py needs the profile
-    from internship_hunter.matching import has_skill
+    from job_hunter.matching import has_skill
 
     names = "\n".join(skill.name for skill in profile.technical_skills)
     missed = [t for t in TECHNOLOGIES if has_skill(t, anonymized_cv) and not has_skill(t, names)]
