@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+from internship_hunter.deadlines import start_has_passed
 from internship_hunter.offers import Offer, completeness, same_offer
 
 STATUSES = {
@@ -25,7 +26,9 @@ CREATE TABLE IF NOT EXISTS offers (
     first_seen TEXT NOT NULL,
     last_seen TEXT NOT NULL,
     assessment TEXT,
-    cv_id TEXT
+    cv_id TEXT,
+    page TEXT,
+    checked TEXT
 );
 CREATE TABLE IF NOT EXISTS pauses (source TEXT PRIMARY KEY, until TEXT NOT NULL);
 """
@@ -39,6 +42,8 @@ class Assessment(BaseModel):
     reason: str
     missing_skills: list[str] = Field(default_factory=list)
     deadline: date | None = None
+    # "2027-02", or only "2027"
+    start: str | None = None
 
 
 class SavedOffer(BaseModel):
@@ -50,10 +55,18 @@ class SavedOffer(BaseModel):
     assessment: Assessment | None = None
     # The CV that the score was made for
     cv_id: str | None = None
+    # What page.py found: open, closed or unknown
+    page: str | None = None
+    checked: date | None = None
 
-    def is_expired(self, today: date | None = None) -> bool:
-        deadline = self.assessment.deadline if self.assessment else None
-        return deadline is not None and deadline < (today or date.today())
+    def is_closed(self, today: date | None = None) -> bool:
+        today = today or date.today()
+        if self.page == "closed":
+            return True
+        if not self.assessment:
+            return False
+        deadline, start = self.assessment.deadline, self.assessment.start
+        return bool((deadline and deadline < today) or (start and start_has_passed(start, today)))
 
     def is_rejected(self) -> bool:
         return self.assessment is not None and not self.assessment.is_internship
@@ -111,6 +124,13 @@ class Store:
                 (assessment.model_dump_json(), cv_id, offer.model_dump_json(), number),
             )
 
+    def save_page(self, number: int, page: str, offer: Offer, today: date | None = None) -> None:
+        with self._connect() as database:
+            database.execute(
+                "UPDATE offers SET page = ?, checked = ?, offer = ? WHERE id = ?",
+                (page, (today or date.today()).isoformat(), offer.model_dump_json(), number),
+            )
+
     def set_status(self, number: int, status: str) -> None:
         if status not in STATUSES:
             raise ValueError(f"Unknown status: {status}")
@@ -141,4 +161,6 @@ def _read(row: sqlite3.Row) -> SavedOffer:
         last_seen=row["last_seen"],
         assessment=Assessment.model_validate_json(assessment) if assessment else None,
         cv_id=row["cv_id"],
+        page=row["page"],
+        checked=row["checked"],
     )

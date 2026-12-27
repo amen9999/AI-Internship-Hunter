@@ -56,6 +56,7 @@ def show_search(store: Store, ready: bool) -> None:
         try:
             profile = pipeline.update_profile(st.text)
             pipeline.search(countries, store, st.text)
+            pipeline.check_pages(store, st.text)
             pipeline.score(profile, store, st.text)
         except HunterError as error:
             st.error(plain(str(error)))
@@ -66,14 +67,14 @@ def show_search(store: Store, ready: bool) -> None:
 
 def choose_offers(offers: list[SavedOffer]) -> list[SavedOffer]:
     left, middle, right = st.columns([3, 1, 1])
-    views = ["To read", *list(STATUSES.values())[1:], "Expired"]
+    views = ["To read", *list(STATUSES.values())[1:], "Closed"]
     view = left.segmented_control("Show", views, default="To read") or "To read"
     countries = sorted({o.offer.country for o in offers if o.offer.country})
     country = middle.selectbox("Country", ["All", *countries])
     minimum = right.slider("Minimum score", 0, 100, 0, step=5)
 
-    if view == "Expired":
-        chosen = [o for o in offers if o.is_expired() and not o.is_rejected()]
+    if view == "Closed":
+        chosen = [o for o in offers if o.is_closed() and not o.is_rejected()]
     elif view == "To read":
         chosen = [o for o in pipeline.visible(offers) if o.status == "new"]
     else:
@@ -101,8 +102,11 @@ def show_offer(saved: SavedOffer, store: Store, profile) -> None:
             if assessment:
                 st.write(plain(assessment.reason))
                 if assessment.deadline:
-                    word = "Closed on" if saved.is_expired() else "Apply before"
-                    st.markdown(f"**{word}:** {assessment.deadline:%d %B %Y}")
+                    st.markdown(f"**Apply before:** {assessment.deadline:%d %B %Y}")
+                if assessment.start:
+                    st.markdown(f"**Starts:** {assessment.start}")
+            if saved.page == "unknown":
+                st.caption("The site blocked the check, so this offer may be closed.")
             skills = matched_skills(profile, offer) if profile else []
             if skills:
                 st.markdown(f"**In your CV:** {plain(', '.join(skills))}")

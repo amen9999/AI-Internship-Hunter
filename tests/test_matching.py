@@ -82,7 +82,17 @@ def test_keeps_only_what_is_written_in_the_offer(monkeypatch):
     assert assessment.deadline == date(2027, 1, 31)
     assert completed.company == "Example SA"
     assert completed.location == ""
+    assert completed.title == "Cloud Intern"
     assert "Today is 2026-12-01" in prompts[0]
+
+
+def test_a_web_page_gets_the_real_job_title(monkeypatch):
+    offer = saved(1, title="Site logo", description="Stage DevOps H/F. Début : mars 2027")
+    start = {"start": "2027-03", "start_quote": "Début : mars 2027"}
+    answer(monkeypatch, {"offer_id": 1, "title": "Stage DevOps H/F", **start})
+    completed, assessment = assess(PROFILE, [offer], DAY)[1]
+    assert completed.title == "Stage DevOps H/F"
+    assert assessment.start == "2027-03"
 
 
 def test_a_page_that_is_not_one_internship_is_rejected(monkeypatch):

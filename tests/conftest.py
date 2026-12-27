@@ -5,9 +5,10 @@ import json
 import pytest
 from docx import Document
 
-from internship_hunter import config, gemini, sources
+from internship_hunter import config, gemini, pipeline, sources
 from internship_hunter.matching import Answer, Answers
 from internship_hunter.offers import Offer
+from internship_hunter.page import Page
 from internship_hunter.profile import CandidateProfile, Skill
 
 
@@ -30,11 +31,14 @@ def project(monkeypatch, tmp_path):
         Offer(title="DevOps Intern <script>", description="Docker", url="javascript:alert(1)"),
         Offer(title="DevOps Engineer", description="5+ years of experience. Docker"),
         Offer(
-            title="Cloud internship", description="Docker, until 31/01/2020", url="https://e.com"
+            title="Cloud internship",
+            description="Docker, until 31/01/2020. " * 30,
+            url="https://e.com",
         ),
         Offer(title="Stage Cloud", description="Docker", url="https://example.com/?a=1&b=2"),
     ]
     monkeypatch.setattr(sources, "search_jsearch", lambda role, country: found)
+    monkeypatch.setattr(pipeline, "open_page", lambda url: Page("open", "Docker " * 200))
     return tmp_path
 
 

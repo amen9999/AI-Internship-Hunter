@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from internship_hunter import gemini
 from internship_hunter.config import ROLE_WORDS
-from internship_hunter.deadlines import verified_deadline
+from internship_hunter.deadlines import verified_deadline, verified_start
 from internship_hunter.errors import HunterError
 from internship_hunter.offers import Offer
 from internship_hunter.profile import CandidateProfile
@@ -48,6 +48,9 @@ class Answer(BaseModel):
     missing_skills: list[str]
     deadline: str | None = None
     deadline_quote: str | None = None
+    start: str | None = None
+    start_quote: str | None = None
+    title: str | None = None
     company: str | None = None
     location: str | None = None
 
@@ -102,6 +105,10 @@ For every page, give:
 - missing_skills: skills that the offer asks for and that are not in the profile.
 - deadline: the last day to apply, as YYYY-MM-DD, or null if the page doesn't give one.
 - deadline_quote: the exact words of the page that give this deadline, or null.
+- start: when the internship starts, as YYYY-MM or YYYY, or null if the page doesn't say it.
+  If several starts are possible, give the last one.
+- start_quote: the exact words of the page that give this start, with the year, or null.
+- title: the job title, exactly as written in the text of the page, or null.
 - company and location: as written on the page, or null.
 
 STRICT RULES:
@@ -147,6 +154,8 @@ def _checked(offer: Offer, answer: Answer) -> tuple[Offer, Assessment]:
 
     completed = offer.model_copy(
         update={
+            # An offer without a company comes from a web page, and its title is the page's title
+            "title": offer.title if offer.company else found(answer.title) or offer.title,
             "company": offer.company or found(answer.company),
             "location": offer.location or found(answer.location),
         }
@@ -158,4 +167,5 @@ def _checked(offer: Offer, answer: Answer) -> tuple[Offer, Assessment]:
         reason=answer.reason,
         missing_skills=answer.missing_skills,
         deadline=deadline,
+        start=verified_start(answer.start or "", answer.start_quote or "", text),
     )

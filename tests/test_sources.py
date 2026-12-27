@@ -156,6 +156,7 @@ def test_all_failed_searches_are_an_error(internet, store):
         ("DevOps internships in Dublin", "https://example.com/a"),
         ("Stage DevOps", "https://fr.indeed.com/q-stage-devops-emplois.html"),
         ("Stage DevOps", "https://example.com/jobs?q=devops"),
+        ("Jane Example - DevOps intern", "https://fr.linkedin.com/in/jane-example"),
         ("DevOps", "https://www.glassdoor.com/Job/devops-jobs-SRCH_KO0,6.htm"),
     ],
 )
@@ -168,6 +169,7 @@ def test_recognises_pages_that_list_many_jobs(title, url):
     [
         ("Stage DevOps (6 mois) - Example", "https://example.com/jobs/stage-devops-123"),
         ("Offre de stage : Cloud Engineer", "https://example.com/offres/45"),
+        ("Offre d'emploi Tunisie : Stage Cloud à Tunis", "https://example.com/offre/cloud-1"),
         ("PFE 2027 - DevOps", "https://www.linkedin.com/jobs/view/123"),
     ],
 )

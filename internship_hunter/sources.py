@@ -146,7 +146,7 @@ def _web_query(role: str, country_name: str) -> str:
 
 
 def _offers_from_pages(country_name: str, pages) -> list[Offer]:
-    """Web searches find pages, not offers: remove the pages that list many jobs."""
+    """Web searches find pages, not offers: remove the lists of jobs and the profiles of people."""
     return [
         Offer(
             title=title,
@@ -164,7 +164,7 @@ LIST_TITLE = re.compile(
     r"^\W*(?:top |plus de )?\d[\d., ]*\+? .*\b(?:jobs?|offres?|emplois?|stages?|internships?"
     r"|vacancies|ofertas?|offerte)\b"
     r"|\b(?:jobs|internships|stages|emplois|vacancies|empleos) (?:in|a|en|au|aux) "
-    r"|\boffres? (?:d.emploi|de stage)s?\b.*\b(?:a|en|au) "
+    r"|\boffres (?:d.emploi|de stage)s?\b.*\b(?:a|en|au) "
     r"|\bjobs, employment\b|\bnow hiring\b|\bjob search\b"
 )
 LIST_URL = re.compile(
@@ -175,6 +175,9 @@ LIST_URL = re.compile(
 
 def is_list_page(title: str, url: str) -> bool:
     address = urlsplit(url.lower())
+    if address.netloc.endswith("linkedin.com") and address.path.startswith(("/in/", "/pub/")):
+        # Not a list, but the profile of a person
+        return True
     path = address.path + (f"?{address.query}" if address.query else "")
     return bool(LIST_TITLE.search(fold(title)) or LIST_URL.search(path))
 

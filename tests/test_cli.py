@@ -1,5 +1,6 @@
 from internship_hunter import cli, config, gemini, pipeline
 from internship_hunter.errors import HunterError
+from internship_hunter.page import Page
 
 
 def titles(offers):
@@ -19,6 +20,26 @@ def test_the_whole_program(project, prompts):
     for prompt in prompts:
         assert "karoui" not in prompt.lower()
         assert "12 34 56" not in prompt
+
+
+def test_closed_offers_are_not_sent_to_gemini(project, prompts, monkeypatch):
+    def open_page(url):
+        return Page("closed" if "example.com" in url else "unknown")
+
+    monkeypatch.setattr(pipeline, "open_page", open_page)
+    cli.main(["--countries", "France"])
+    assert "Stage Cloud" not in prompts[1]
+    offers = pipeline.open_store().all()
+    assert [saved.page for saved in offers if saved.offer.title == "Stage Cloud"] == ["closed"]
+    assert titles(pipeline.visible(offers)) == {"DevOps Intern <script>"}
+
+
+def test_a_short_description_is_replaced_with_the_page(project, prompts):
+    cli.main(["--countries", "France"])
+    lengths = {
+        saved.offer.title: len(saved.offer.description) for saved in pipeline.open_store().all()
+    }
+    assert lengths["Stage Cloud"] == 1400
 
 
 def test_a_second_run_asks_gemini_nothing(project, prompts):

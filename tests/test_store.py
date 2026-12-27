@@ -48,8 +48,31 @@ def test_an_offer_expires_after_its_deadline(store):
     store.save_assessment(store.all()[0].id, assessment, "cv", offer)
     (saved,) = store.all()
     assert saved.assessment == assessment
-    assert not saved.is_expired(DAY)
-    assert saved.is_expired(date(2026, 12, 2))
+    assert not saved.is_closed(DAY)
+    assert saved.is_closed(date(2026, 12, 2))
+
+
+def test_an_offer_is_closed_when_it_has_started_or_its_page_says_so(store):
+    offer = Offer(title="Cloud Intern")
+    store.add([offer], DAY)
+    number = store.all()[0].id
+    for start, closed in (("2026-11", True), ("2025", True), ("2026-12", False), ("2027", False)):
+        assessment = Assessment(is_internship=True, score=80, reason="Why", start=start)
+        store.save_assessment(number, assessment, "cv", offer)
+        assert store.all()[0].is_closed(DAY) is closed
+    store.save_page(number, "closed", offer, DAY)
+    assert store.all()[0].is_closed(DAY)
+
+
+def test_the_same_text_on_two_sites_is_the_same_offer(store):
+    letters = "abcdefghij"
+    text = " ".join(f"mot{a}{b}suite" for a in letters for b in letters[:6])
+    one = Offer(title="Stage DevOps", description=text, source="a.com", location="Paris")
+    copy = Offer(title="Site logo", description=text + " autres", source="b.com")
+    elsewhere = Offer(title="Stage Cloud", description=text, source="c.com", location="Lyon")
+    assert store.add([one], DAY) == 1
+    assert store.add([copy], DAY) == 0
+    assert store.add([elsewhere], DAY) == 1
 
 
 def test_remembers_a_pause(store):

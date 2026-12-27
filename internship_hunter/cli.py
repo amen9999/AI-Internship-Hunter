@@ -49,6 +49,7 @@ def run(step: str, countries: list[str]) -> None:
         return
     if step == "all":
         pipeline.search(countries, store, print)
+    pipeline.check_pages(store, print)
     pipeline.score(profile, store, print)
     print_best(pipeline.visible(store.all()))
 

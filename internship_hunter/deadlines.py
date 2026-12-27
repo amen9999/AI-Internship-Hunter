@@ -1,4 +1,4 @@
-"""Checks a deadline given by the AI against the text of the offer."""
+"""Checks the dates given by the AI against the text of the offer."""
 
 import re
 from datetime import date
@@ -28,8 +28,8 @@ def verified_deadline(day: str, quote: str, description: str) -> date | None:
         deadline = date.fromisoformat(day.strip())
     except ValueError:
         return None
-    quote = " ".join(fold(quote).split())
-    if not quote or quote not in " ".join(fold(description).split()):
+    quote = _found(quote, description)
+    if not quote:
         return None
 
     numbers = [int(number) for number in re.findall(r"\d+", quote)]
@@ -38,10 +38,35 @@ def verified_deadline(day: str, quote: str, description: str) -> date | None:
         return None
     if deadline.day not in numbers:
         return None
-    names = MONTHS[deadline.month - 1]
-    has_name = any(word.startswith(names) for word in re.findall(r"[^\W\d_]+", quote))
+    has_name = _names_month(deadline.month, quote)
     has_number = re.search(
         rf"\b0?{deadline.day}[/.\-]0?{deadline.month}\b|\b0?{deadline.month}[/.\-]0?{deadline.day}\b",
         quote,
     )
     return deadline if has_name or has_number else None
+
+
+def verified_start(start: str, quote: str, description: str) -> str | None:
+    """Same check for a start, written "2027-02" or only "2027"."""
+    match = re.fullmatch(r"(20\d{2})(?:-(0[1-9]|1[0-2]))?", start.strip())
+    quote = _found(quote, description)
+    if not match or match[1] not in quote:
+        return None
+    month = int(match[2] or 0)
+    has_number = re.search(rf"\b0?{month}[/.\-]{match[1]}|{match[1]}[/.\-]0?{month}\b", quote)
+    return start.strip() if not month or _names_month(month, quote) or has_number else match[1]
+
+
+def start_has_passed(start: str, today: date) -> bool:
+    return start < today.isoformat()[: len(start)]
+
+
+def _found(quote: str, description: str) -> str:
+    """The quote without accents and capitals, or nothing if it is not in the offer."""
+    quote = " ".join(fold(quote).split())
+    return quote if quote in " ".join(fold(description).split()) else ""
+
+
+def _names_month(month: int, quote: str) -> bool:
+    words = re.findall(r"[^\W\d_]+", quote)
+    return any(word.startswith(MONTHS[month - 1]) for word in words)

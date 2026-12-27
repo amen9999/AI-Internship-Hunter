@@ -2,6 +2,8 @@
 
 import hashlib
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 from pydantic import BaseModel, ValidationError
 
@@ -10,12 +12,17 @@ from internship_hunter.cv_reader import find_cv, read_cv
 from internship_hunter.errors import HunterError
 from internship_hunter.filtering import is_internship
 from internship_hunter.matching import assess, relevance
+from internship_hunter.page import open_page
 from internship_hunter.privacy import AnonymizedCV, anonymize
 from internship_hunter.profile import CandidateProfile, analyze_cv
-from internship_hunter.sources import find_offers
+from internship_hunter.sources import MAX_DESCRIPTION, find_offers
 from internship_hunter.store import SavedOffer, Store
 
 Log = Callable[[str], None]
+
+DAYS_BETWEEN_CHECKS = 3
+# Shorter descriptions are replaced with the text of the page
+SHORT_DESCRIPTION = 600
 
 
 class SavedProfile(BaseModel):
@@ -69,6 +76,31 @@ def search(countries: list[str], store: Store, log: Log) -> int:
     return added
 
 
+def check_pages(store: Store, log: Log) -> None:
+    """Open the page of the offers, to find those that are closed."""
+    limit = date.today() - timedelta(days=DAYS_BETWEEN_CHECKS)
+    waiting = [
+        offer
+        for offer in store.all()
+        if offer.status in ("new", "interested")
+        and not offer.is_rejected()
+        and not offer.is_closed()
+        and (offer.checked is None or offer.checked <= limit)
+    ]
+    if not waiting:
+        return
+    log(f"Checking that {len(waiting)} offers are still open...")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        pages = list(pool.map(lambda saved: open_page(saved.offer.url), waiting))
+    for saved, page in zip(waiting, pages, strict=True):
+        offer = saved.offer
+        if page.state == "open" and len(offer.description) < SHORT_DESCRIPTION < len(page.text):
+            offer = offer.model_copy(update={"description": page.text[:MAX_DESCRIPTION]})
+        store.save_page(saved.id, page.state, offer)
+    states = [page.state for page in pages]
+    log(f"{states.count('closed')} closed, {states.count('unknown')} could not be checked.")
+
+
 def score(saved: SavedProfile, store: Store, log: Log) -> None:
     """Let Gemini read the offers that have no score for this CV yet."""
     waiting = [
@@ -76,7 +108,7 @@ def score(saved: SavedProfile, store: Store, log: Log) -> None:
         for offer in store.all()
         if offer.cv_id != saved.cv_id
         and offer.status in ("new", "interested")
-        and not offer.is_expired()
+        and not offer.is_closed()
     ]
     waiting.sort(key=lambda offer: relevance(saved.profile, offer.offer), reverse=True)
     if not waiting:
@@ -102,7 +134,7 @@ def score(saved: SavedProfile, store: Store, log: Log) -> None:
 def visible(offers: list[SavedOffer]) -> list[SavedOffer]:
     """The offers worth reading, best score first."""
     kept = [
-        o for o in offers if not o.is_rejected() and not o.is_expired() and o.status != "ignored"
+        o for o in offers if not o.is_rejected() and not o.is_closed() and o.status != "ignored"
     ]
     return sorted(kept, key=lambda o: o.assessment.score if o.assessment else -1, reverse=True)
 

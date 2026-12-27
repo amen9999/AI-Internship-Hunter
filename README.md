@@ -22,8 +22,9 @@ A Python app that finds Cloud and DevOps internships that fit your CV. It remove
 2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
 3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each role in each country, with the local word for "internship". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets.
 4. **Filter:** the job title decides first, so an internship that mentions "the engineering manager" is kept, and a job in an "international" company that asks for 5 years of experience is not.
-5. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It gives each one a score from 0 to 100, a reason, the missing skills and the deadline. A deadline is only kept if its exact words are in the offer.
-6. **Database:** every offer is saved, so Gemini reads it only once. Expired offers move to their own list.
+5. **Check:** the app opens the page of each offer and moves the closed ones to their own list.
+6. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It gives each one a score from 0 to 100, a reason, the missing skills, the deadline and the start. A date is only kept if its exact words are in the offer, and an offer whose date has passed is closed.
+7. **Database:** every offer is saved, so Gemini reads it only once.
 
 In the dashboard you sort the offers: interested, applied, or not for you. The app never applies by itself. This example uses invented offers:
 
@@ -81,4 +82,5 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 - Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read the anonymized text before the first search.
 - School and company names stay in the text, because they are part of the profile.
 - Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch.
+- Some sites block the check, so an offer can still be closed. The dashboard shows which offers could not be checked.
 - The scores come from an AI model and can change a little between runs. Read the offer before you apply.
