@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/amen9999/ai-job-hunter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amen9999/ai-job-hunter/actions/workflows/ci.yml)
 
-A Python app that finds the jobs or internships that fit your CV, in any field. You choose the job titles and countries. The app removes your personal details from the CV, searches the offers, and lets Gemini score them and explain each score.
+A Python app that finds the jobs or internships that fit your CV, in any field. You choose the job titles and countries. The app removes your personal details from the CV, searches the offers, and lets Gemini score them. Then it writes a CV and a cover letter for the best ones and asks you yes or no.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Gemini-API-8E75B2?logo=googlegemini&logoColor=white)
@@ -15,7 +15,7 @@ A Python app that finds the jobs or internships that fit your CV, in any field. 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the right kind of job and a database saves them. The matching compares them with the profile and the dashboard shows the result." src="docs/images/architecture-light.svg">
+  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the right kind of job and a database saves them. The matching compares them with the profile. Gemini writes a CV and a letter for the 3 best offers, with facts from the CV and the public pages of the user. After the checks, the dashboard asks yes or no." src="docs/images/architecture-light.svg">
 </picture>
 
 1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line. You can hide more words, such as your school or a company, and nothing is sent before you approve the text.
@@ -36,9 +36,11 @@ After a yes, you get the files, the application page, and the usual answers read
 
 On Windows, the dashboard can start this search every day and open when offers wait for you. A daily run searches only some of your countries, about 6 requests, to stay under the 200 free requests of JSearch each month.
 
-**All offers** has the full list, where you can sort by hand. This example uses invented offers:
+This example uses an invented offer and CV:
 
-![The dashboard: the search settings, and offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
+![The question for one offer: its score, the new CV and letter, the ATS check, the evaluation, and the buttons Yes, No, Later and Correct](docs/images/dashboard.png)
+
+**All offers** has the full list, where you can sort by hand and prepare any other offer.
 
 ## Prepare an application
 
