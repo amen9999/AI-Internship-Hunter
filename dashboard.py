@@ -5,9 +5,9 @@ from datetime import date
 
 import streamlit as st
 
-from job_hunter import config, documents, pipeline, settings
+from job_hunter import ats, config, documents, pipeline, settings
 from job_hunter.countries import COUNTRIES
-from job_hunter.cv_reader import FILE_NAME, find_cv
+from job_hunter.cv_reader import FILE_NAME, find_cv, read_cv
 from job_hunter.errors import HunterError
 from job_hunter.matching import matched_skills
 from job_hunter.settings import KINDS, LEVELS, SearchSettings
@@ -41,6 +41,15 @@ def show_cv() -> bool:
         st.warning("Your name was not found in the CV. Check CANDIDATE_NAME in .env.")
     with st.expander("See what Gemini will read"):
         st.text(result.text)
+        words = st.text_area(
+            "Other words to hide, one per line",
+            pipeline.hidden_words(),
+            placeholder="My University\nMy City",
+            help="Such as your school or a company. Letters leave out the lines with them.",
+        )
+        if st.button("Hide these words"):
+            pipeline.save_hidden_words(words)
+            st.rerun()
     saved = pipeline.saved_profile()
     if saved and saved.cv_id == pipeline.cv_id(result.text):
         st.success(f"Profile ready: {len(saved.profile.technical_skills)} skills")
@@ -186,7 +195,7 @@ def show_actions(saved: SavedOffer, store: Store) -> None:
     if saved.offer.url.lower().startswith(("https://", "http://")):
         link.link_button("Open the offer", saved.offer.url)
     prepare.button(
-        "CV and letter",
+        "Prepare my application",
         key=f"documents-{saved.id}",
         on_click=st.session_state.update,
         args=({"documents_for": saved.id},),
@@ -202,16 +211,63 @@ def show_actions(saved: SavedOffer, store: Store) -> None:
     )
 
 
-def show_documents(saved: SavedOffer) -> None:
+def show_documents(saved: SavedOffer, wanted: SearchSettings) -> None:
     """The page that prepares the CV and the letter for one offer."""
     st.button("← Back to the offers", on_click=st.session_state.pop, args=("documents_for",))
     st.header(plain(saved.offer.title))
-    st.warning("These are drafts. Read and correct every line: the checks are not perfect.")
-    cv, letter = st.tabs(["CV", "Cover letter"])
+    check, cv, letter = st.tabs(["ATS check", "CV", "Cover letter"])
+    with check:
+        show_ats_check(saved, wanted)
     with cv:
         show_cv_draft(saved)
     with letter:
         show_letter_draft(saved)
+
+
+def show_ats_check(saved: SavedOffer, wanted: SearchSettings) -> None:
+    """Compare the words of the CV and the offer, as the software of a recruiter would do."""
+    st.write(
+        "Many companies store CVs in an ATS, a program that reads their text and searches words. "
+        "Each one is different, so this check gives advice, not a score."
+    )
+    try:
+        file = find_cv(config.CV_FOLDER)
+        text = read_cv(file)
+        name = config.required_setting("CANDIDATE_NAME")
+    except HunterError as error:
+        st.warning(plain(str(error)))
+        return
+    profile = pipeline.saved_profile()
+    skills = [skill.name for skill in profile.profile.technical_skills] if profile else []
+    if saved.assessment:
+        skills += saved.assessment.missing_skills
+
+    st.subheader("The words of the offer")
+    words = ats.important_words(saved.offer, skills, text)
+    same = [word.name for word in words if word.state == "same"]
+    missing = [word.name for word in words if word.state == "missing"]
+    if not words:
+        st.write("No known skill was found in the text of this offer.")
+    if same:
+        st.markdown(f"✅ **In your CV:** {plain(', '.join(same))}")
+    for word in words:
+        if word.state == "other name":
+            st.markdown(
+                f"⚠️ **{plain(word.name)}:** your CV says {plain(word.in_cv)}. "
+                "Use the word of the offer too."
+            )
+    if missing:
+        st.markdown(f"❌ **Not in your CV:** {plain(', '.join(missing))}")
+        st.caption("Add a word only if you really have this skill, and can speak about it.")
+    title_words = ats.missing_title_words(saved.offer, wanted.roles, text)
+    if title_words:
+        st.markdown(f"⚠️ **In the job title, not in your CV:** {plain(', '.join(title_words))}")
+
+    st.subheader("How your CV file is read")
+    for result in ats.reading_checks(file, text, name):
+        st.markdown(f"{'✅' if result.ok else '⚠️'} {plain(result.text)}")
+    with st.expander("See the text that a program reads"):
+        st.text(text)
 
 
 def show_cv_draft(saved: SavedOffer) -> None:
@@ -238,6 +294,7 @@ def show_cv_draft(saved: SavedOffer) -> None:
 
 
 def show_letter_draft(saved: SavedOffer) -> None:
+    st.warning("This is a draft. Read and correct every line: the checks are not perfect.")
     draft = documents.saved_draft(saved)
     if st.button("Write it again" if draft else "Write a letter"):
         try:
@@ -288,7 +345,7 @@ def main() -> None:
         return
     opened = next((o for o in offers if o.id == st.session_state.get("documents_for")), None)
     if opened:
-        show_documents(opened)
+        show_documents(opened, wanted)
         return
     chosen = choose_offers(offers)
     limit = st.session_state.setdefault("limit", PAGE_SIZE)

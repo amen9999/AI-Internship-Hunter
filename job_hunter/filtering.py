@@ -49,8 +49,31 @@ INTERNSHIP = _words(
     r"staz",
     r"stazyst(?:a|ka)",
     r"praktik(?:ant|plats)?",
+    r"harjoittelija",
+    r"harjoittelu",
+    r"ausbildung",
+    r"azubi",
+    r"auszubildende[rn]?",
+    r"duales studium",
+    r"leerling",
+    r"aprendi(?:z|zes|ces)",
+    r"apprendist[aie]",
+    r"متدرب",
+    r"تدريب",
 )
-JUNIOR = _words(r"junior", r"jr", r"graduate", r"entry[ -]level", r"debutante?")
+JUNIOR = _words(
+    r"junior",
+    r"jr",
+    r"graduate",
+    r"entry[ -]level",
+    r"debutante?",
+    r"berufseinsteiger(?:in)?",
+    r"neolaureat[oai]",
+    r"recem[ -]formad[oa]",
+    r"recien graduad[oa]",
+    r"mlodsz[ya]",
+    r"starter",
+)
 SENIORITY = [
     r"senior",
     r"sr",
@@ -65,6 +88,16 @@ SENIORITY = [
     r"expert",
     r"confirme",
     r"experimente",
+    r"leiter(?:in)?",
+    r"leitende[rn]?",
+    r"gerente",
+    r"jefe",
+    r"direttore",
+    r"responsabile",
+    r"diretora?",
+    r"hoofd",
+    r"starsz[ya]",
+    r"kierownik",
 ]
 SENIOR = _words(*SENIORITY)
 NOT_FOR_STUDENTS = _words(r"cdi", r"permanent", *SENIORITY)
@@ -76,8 +109,11 @@ INTERNSHIP_DESCRIPTION = re.compile(
     r"|stage (?:de|d.une duree de) \d|duree du stage|offre de stage)\b"
 )
 
-YEAR = r"(?:years?|yrs|ans|annees|anos|anni|jaar|jahren?)"
-EXPERIENCE = r"(?:experience|experiencia|esperienza|ervaring|\w*erfahrung)"
+YEAR = r"(?:years?|yrs|ans|annees|anos|anni|jaar|jahren?|lata?|ars?|vuoden|vuotta)"
+EXPERIENCE = (
+    r"(?:experience|experiencia|esperienza|ervaring|\w*erfahrung|doswiadczeni[ae]|erfaring"
+    r"|\w*erfarenhet|\w*kokemus\w*)"
+)
 YEARS = re.compile(
     # "3-5 years of experience"
     rf"\b(\d{{1,2}}) ?\+?(?: ?(?:-|to|a|ou|or) ?\d{{1,2}})? ?\+? ?{YEAR}\b"

@@ -7,6 +7,7 @@ Tavily if there is a key for it, or DuckDuckGo.
 import re
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
@@ -17,7 +18,9 @@ from ddgs.exceptions import DDGSException
 from job_hunter.config import optional_setting
 from job_hunter.countries import COUNTRIES
 from job_hunter.errors import HunterError
+from job_hunter.matching import field_words, has_skill
 from job_hunter.offers import Offer
+from job_hunter.page import open_page
 from job_hunter.settings import SearchSettings
 from job_hunter.store import Store
 from job_hunter.text import fold
@@ -26,6 +29,9 @@ JSEARCH_HOST = "jsearch.p.rapidapi.com"
 JSEARCH_URL = f"https://{JSEARCH_HOST}/search-v2"
 TAVILY_URL = "https://api.tavily.com/search"
 MAX_DESCRIPTION = 8000
+LISTS_PER_SEARCH = 2
+OFFERS_PER_LIST = 5
+MIN_LINK_TITLE, MAX_LINK_TITLE = 8, 150
 
 Log = Callable[[str], None]
 
@@ -138,6 +144,7 @@ def search_tavily(role: str, country_name: str, settings: SearchSettings) -> lis
         raise SourceUnavailable("the request limit of your plan is reached")
     pages = _json(response).get("results") or []
     return _offers_from_pages(
+        role,
         country_name,
         ((p.get("title"), p.get("url"), p.get("raw_content") or p.get("content")) for p in pages),
     )
@@ -151,7 +158,7 @@ def search_duckduckgo(role: str, country_name: str, settings: SearchSettings) ->
             return []
         raise SearchFailed(type(error).__name__) from error
     return _offers_from_pages(
-        country_name, ((p.get("title"), p.get("href"), p.get("body")) for p in pages)
+        role, country_name, ((p.get("title"), p.get("href"), p.get("body")) for p in pages)
     )
 
 
@@ -164,19 +171,71 @@ def _web_query(role: str, country_name: str, settings: SearchSettings) -> str:
     return " ".join(words)
 
 
-def _offers_from_pages(country_name: str, pages) -> list[Offer]:
-    """Web searches find pages, not offers: remove the lists of jobs and the profiles of people."""
-    return [
-        Offer(
-            title=title,
-            country=COUNTRIES[country_name].code.upper(),
-            description=(text or "")[:MAX_DESCRIPTION],
-            url=url,
-            source=urlsplit(url).netloc.removeprefix("www."),
-        )
-        for title, url, text in pages
-        if title and url and not is_list_page(title, url)
-    ]
+def _offers_from_pages(role: str, country_name: str, pages) -> list[Offer]:
+    """Web searches find pages, not offers. In a page that lists many jobs, follow the links."""
+    country = COUNTRIES[country_name].code.upper()
+    offers, lists = [], []
+    for title, url, text in pages:
+        if not title or not url or _is_profile(url):
+            continue
+        if is_list_page(title, url):
+            lists.append(url)
+        else:
+            offers.append(_offer_from_page(title, url, text or "", country))
+    return offers + _offers_from_lists(role, country, lists[:LISTS_PER_SEARCH])
+
+
+def _offer_from_page(title: str, url: str, text: str, country: str) -> Offer:
+    return Offer(
+        title=title,
+        country=country,
+        description=text[:MAX_DESCRIPTION],
+        url=url,
+        source=_site(url),
+    )
+
+
+def _offers_from_lists(role: str, country: str, lists: list[str]) -> list[Offer]:
+    """Open the offers of a list. A site that refuses is left alone."""
+    if not lists:
+        return []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        found: dict[str, str] = {}
+        for url, page in zip(lists, pool.map(open_page, lists), strict=True):
+            links = [
+                (title, link)
+                for title, link in page.links
+                if _is_offer_link(link, title, url) and _has_field(role, title)
+            ]
+            found |= {link: title for title, link in links[:OFFERS_PER_LIST]}
+        pages = pool.map(open_page, found)
+        return [
+            _offer_from_page(title, link, page.text, country)
+            for (link, title), page in zip(found.items(), pages, strict=True)
+            if page.state == "open"
+        ]
+
+
+def _is_offer_link(link: str, title: str, list_url: str) -> bool:
+    return (
+        _site(link) == _site(list_url)
+        and link.split("#")[0] != list_url.split("#")[0]
+        and MIN_LINK_TITLE <= len(title) <= MAX_LINK_TITLE
+        and not is_list_page(title, link)
+    )
+
+
+def _has_field(role: str, title: str) -> bool:
+    return any(has_skill(word, title) for word in field_words([role]))
+
+
+def _site(url: str) -> str:
+    return urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+def _is_profile(url: str) -> bool:
+    address = urlsplit(url.lower())
+    return address.netloc.endswith("linkedin.com") and address.path.startswith(("/in/", "/pub/"))
 
 
 LIST_TITLE = re.compile(
@@ -194,9 +253,6 @@ LIST_URL = re.compile(
 
 def is_list_page(title: str, url: str) -> bool:
     address = urlsplit(url.lower())
-    if address.netloc.endswith("linkedin.com") and address.path.startswith(("/in/", "/pub/")):
-        # Not a list, but the profile of a person
-        return True
     path = address.path + (f"?{address.query}" if address.query else "")
     return bool(LIST_TITLE.search(fold(title)) or LIST_URL.search(path))
 

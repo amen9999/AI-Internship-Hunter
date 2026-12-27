@@ -6,6 +6,7 @@ from ddgs.exceptions import DDGSException
 
 from job_hunter import sources
 from job_hunter.errors import HunterError
+from job_hunter.page import Page
 from job_hunter.settings import SearchSettings
 from job_hunter.store import Store
 
@@ -172,7 +173,6 @@ def test_all_failed_searches_are_an_error(internet, store):
         ("DevOps internships in Dublin", "https://example.com/a"),
         ("Stage DevOps", "https://fr.indeed.com/q-stage-devops-emplois.html"),
         ("Stage DevOps", "https://example.com/jobs?q=devops"),
-        ("Jane Example - DevOps intern", "https://fr.linkedin.com/in/jane-example"),
         ("DevOps", "https://www.glassdoor.com/Job/devops-jobs-SRCH_KO0,6.htm"),
     ],
 )
@@ -191,3 +191,31 @@ def test_recognises_pages_that_list_many_jobs(title, url):
 )
 def test_keeps_pages_about_one_offer(title, url):
     assert not sources.is_list_page(title, url)
+
+
+def test_follows_the_links_of_a_list(internet, store, monkeypatch):
+    listing = "https://example.com/jobs?q=devops"
+    links = (
+        ("DevOps internship at Example", "https://example.com/jobs/1"),
+        ("DevOps internship, closed", "https://example.com/jobs/2"),
+        ("Marketing internship", "https://example.com/jobs/3"),
+        ("DevOps internship elsewhere", "https://other.example.org/jobs/4"),
+        ("DevOps jobs in Paris", "https://example.com/jobs/paris"),
+    )
+    pages = {
+        listing: Page("open", "A list", links),
+        "https://example.com/jobs/1": Page("open", "You will use Docker."),
+        "https://example.com/jobs/2": Page("closed"),
+    }
+    opened = []
+    monkeypatch.setattr(sources, "open_page", lambda url: opened.append(url) or pages[url])
+    internet.jsearch = Response(500)
+    internet.duckduckgo = [
+        {"title": "Stage DevOps", "href": listing, "body": ""},
+        {"title": "Jane - DevOps", "href": "https://fr.linkedin.com/in/jane-example", "body": ""},
+    ]
+    wanted = FRANCE.model_copy(update={"roles": ["DevOps Engineer"]})
+    (offer,) = sources.find_offers(wanted, store, print)
+    assert (offer.title, offer.url) == links[0]
+    assert (offer.description, offer.source) == ("You will use Docker.", "example.com")
+    assert sorted(opened) == sorted(pages)

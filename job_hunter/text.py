@@ -2,6 +2,8 @@
 
 import unicodedata
 
+LETTERS = {"ł": "l", "Ł": "l", "ø": "o", "Ø": "o"}
+
 
 def fold(text: str) -> str:
     """Lowercase and remove accents, keeping exactly one character for each one of `text`.
@@ -12,5 +14,7 @@ def fold(text: str) -> str:
 
 
 def _fold_character(character: str) -> str:
+    # These letters have no accent to remove
+    character = LETTERS.get(character, character)
     base = unicodedata.normalize("NFD", character)[0].lower()
     return base if len(base) == 1 else character

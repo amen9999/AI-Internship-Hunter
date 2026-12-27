@@ -33,6 +33,8 @@ SAME_SKILL = [
     {"go", "golang"},
     {"ci/cd", "ci-cd", "cicd"},
     {"argocd", "argo cd"},
+    {"power bi", "powerbi"},
+    {"github actions", "github action"},
 ]
 MAX_DESCRIPTION = 6000
 

@@ -7,6 +7,7 @@ from docx.oxml.ns import qn
 from pypdf import PdfReader
 
 from job_hunter.errors import HunterError
+from job_hunter.pdf_layout import read_columns
 
 FILE_NAME = "original_cv"
 MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
@@ -40,6 +41,9 @@ def read_cv(file: Path) -> str:
 
 
 def read_pdf(file: Path) -> str:
+    text, columns = read_columns(file)
+    if columns > 1:
+        return text
     return "\n".join(page.extract_text() or "" for page in PdfReader(file).pages)
 
 

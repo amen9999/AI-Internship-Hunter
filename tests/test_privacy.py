@@ -85,3 +85,10 @@ def test_removes_the_city_from_the_contact_line():
 def test_needs_the_name():
     with pytest.raises(HunterError, match="CANDIDATE_NAME"):
         anonymize("text", " - ")
+
+
+def test_removes_the_words_that_the_user_chose():
+    text = "École de Tunis, Tunis\nTunisair\nDocker"
+    result = anonymize(text, NAME, ["tunis", "Ecole  de Tunis", " "])
+    assert result.text == "[HIDDEN], [HIDDEN]\nTunisair\nDocker"
+    assert result.removed["words you chose"] == 2

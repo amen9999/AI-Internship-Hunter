@@ -22,6 +22,8 @@ def state(body):
         "<p>This job has <b>expired</b>.</p>",
         "<p>L'offre n'est plus disponible</p>",
         "<p>The position has been filled</p>",
+        "<p>Diese Stelle ist nicht mehr verfügbar.</p>",
+        "<p>Oferta cerrada</p>",
         '<script type="application/ld+json">'
         '{"@type": "JobPosting", "validThrough": "2026-11-30T23:59"}</script><p>Stage</p>',
     ],
@@ -98,3 +100,9 @@ def test_follows_redirects_but_not_to_a_private_address(monkeypatch):
 def test_never_opens_a_private_address(monkeypatch, url):
     monkeypatch.setattr(requests, "get", lambda *a, **k: pytest.fail("opened"))
     assert open_page(url).state == "unknown"
+
+
+def test_reads_the_links():
+    body = '<a href="/jobs/1"> Stage  <b>DevOps</b></a><a>No address</a>'
+    page = read_page(html.fromstring(f"<p>{body}{LONG_TEXT}</p>"), DAY, "https://example.com/list")
+    assert page.links == (("Stage DevOps", "https://example.com/jobs/1"),)

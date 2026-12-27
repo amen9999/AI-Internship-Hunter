@@ -22,8 +22,7 @@ from job_hunter.facts import choose_facts, find_availability
 from job_hunter.letter import Letter, write_letter
 from job_hunter.matching import matched_skills, skill_places
 from job_hunter.outline import Outline, read_outline
-from job_hunter.pipeline import cv_id, saved_profile
-from job_hunter.privacy import anonymize
+from job_hunter.pipeline import anonymize_cv, cv_id, saved_profile
 from job_hunter.store import SavedOffer
 from job_hunter.tailored_cv import join_lines, reorder
 from job_hunter.text import fold
@@ -47,7 +46,7 @@ class Draft(BaseModel):
 def _read_original() -> tuple[list[str], str]:
     """The lines of the real CV, and the anonymized text with the same line numbers."""
     original = read_cv(find_cv(config.CV_FOLDER))
-    anonymized = anonymize(original, config.required_setting("CANDIDATE_NAME")).text
+    anonymized = anonymize_cv(original).text
     lines = original.split("\n")
     if len(lines) != len(anonymized.split("\n")):
         raise HunterError("The CV and its anonymized text don't have the same lines.")

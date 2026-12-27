@@ -18,9 +18,9 @@ A Python app that finds the jobs or internships that fit your CV, in any field. 
   <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the right kind of job and a database saves them. The matching compares them with the profile and the dashboard shows the result." src="docs/images/architecture-light.svg">
 </picture>
 
-1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line.
+1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line. You can hide more words, such as your school or a company, and nothing is sent before you approve the text.
 2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
-3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each job title in each country. For an internship, it adds the local word, such as "stage" or "Praktikum". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets.
+3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each job title in each country. For an internship, it adds the local word, such as "stage" or "Praktikum". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets. When a result is a page with a list of jobs, the app follows its links.
 4. **Filter:** the app keeps internships, or jobs of your level. The job title decides first, so an internship that mentions "the engineering manager" is kept. For a job, the years of experience in the text count too.
 5. **Check:** the app opens the page of each offer and moves the closed ones to their own list.
 6. **Matching:** Gemini reads the new offers in groups of 20, starting with the right job titles and the most skills shared with the CV. It also knows your search and your other wishes. It gives each one a score from 0 to 100, a reason, the missing skills, the deadline and the start. A date is only kept if its exact words are in the offer, and an offer whose date has passed is closed.
@@ -30,10 +30,11 @@ In the dashboard you sort the offers: interested, applied, or not for you. The a
 
 ![The dashboard: the search settings, and offers with a score, a reason, a deadline, the skills found in the CV and the missing ones](docs/images/dashboard.png)
 
-## CV and cover letter
+## Prepare an application
 
-For each offer, the app can prepare two Word drafts:
+For each offer, the app can check your CV and prepare two Word drafts:
 
+- **ATS check:** many companies store CVs in an applicant tracking system, which reads their text and searches words. The check shows which skills of the offer are in your CV, which are missing or written in another way, and what makes your file hard to read, such as columns, text boxes or missing section titles. It runs on your computer and gives no score, because each system is different.
 - **CV:** the same words as your CV, in a simple layout. The points that match the offer come first, and its skills are in bold. Gemini only gives the line numbers of each section, so it can't add or change a word.
 - **Cover letter:** the app chooses the lines of your CV that fit the offer, and Gemini turns each one into a sentence. Rules check the names, numbers and claims such as a degree, then a second request compares each sentence with its CV line only. A sentence that fails is written again. The app writes the rest itself, such as the greeting and the skills shared with the offer.
 
@@ -103,12 +104,13 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 
 ## Limitations
 
-- Personal details are found with rules, so an unusual format can be missed, such as a city on a line of its own. Read the anonymized text before the first search.
-- School and company names stay in the text, because they are part of the profile.
-- The words that show an internship or a level are known in English, French and a few other languages of the listed countries, so an offer in another language can be missed or kept by mistake.
-- The list of known technologies is mostly about IT. In another field, the skills come from Gemini only.
-- Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch.
-- Some sites block the check, so an offer can still be closed. The dashboard shows which offers could not be checked.
+- Personal details are found with rules, so an unusual format can be missed. Read the anonymized text before you approve it, and hide what is left.
+- A letter leaves out the lines of your CV that have a hidden word.
+- Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch. Some sites refuse to be read by a program.
+- For the same reason, a closed offer can still be shown. The dashboard marks the offers that could not be checked.
+- The words for an internship or a level are known in the main languages of the listed countries. The languages other than English and French have been tested less.
+- The list of known skills covers IT and common tools of other fields. The others are found by Gemini only.
+- The ATS check has not been compared with a real applicant tracking system.
 - The checks of the letter are strict but not perfect. Read and correct every line before you send it.
-- The CV draft is in the language of your CV and doesn't copy its design. A PDF with several columns can come out in the wrong order.
+- The CV draft is in the language of your CV and doesn't copy its design. Columns are read one after the other when each one has a section title.
 - The scores come from an AI model and can change a little between runs. Read the offer before you apply.

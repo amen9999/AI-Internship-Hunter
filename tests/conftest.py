@@ -28,6 +28,7 @@ def project(monkeypatch, tmp_path):
         "DATABASE_FILE",
         "OUTLINE_FILE",
         "SEARCH_FILE",
+        "HIDDEN_WORDS_FILE",
     ):
         monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
     monkeypatch.setattr(config, "DRAFTS_FOLDER", tmp_path / "generated")

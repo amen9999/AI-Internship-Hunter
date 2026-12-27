@@ -20,6 +20,8 @@ from job_hunter.text import fold
         ("Estágio em Marketing", ""),
         ("Praktikant Vertrieb", ""),
         ("Staż - analityk", ""),
+        ("Ausbildung Kaufmann", ""),
+        ("Harjoittelija, markkinointi", ""),
         ("Cloud Engineer", "Stage de fin d'études de 6 mois."),
     ],
 )
@@ -60,6 +62,8 @@ def test_uses_the_employment_type():
         ("2 à 3 ans d'expérience", 2),
         ("Contract of 2 years", 0),
         ("Mindestens 3 Jahre Berufserfahrung", 3),
+        ("3 lata doświadczenia", 3),
+        ("Minst 4 års arbetslivserfarenhet", 4),
         ("No experience needed", 0),
     ],
 )
@@ -73,6 +77,8 @@ def test_reads_the_years_of_experience(text, years):
         ("Data Analyst", "", "junior middle senior"),
         ("Junior Data Analyst", "", "junior"),
         ("Senior Data Analyst", "", "senior"),
+        ("Młodszy Data Analyst", "", "junior"),
+        ("Leiter Data Analyst", "", "senior"),
         ("Data Analyst", "4 years of experience.", "middle senior"),
         ("Data Analyst", "8 years of experience.", "senior"),
         # "Manager" is part of the wanted job here, so it isn't a level

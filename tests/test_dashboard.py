@@ -65,6 +65,9 @@ def test_prepares_a_cv_and_a_letter(project, prompts):
 
     app = open_dashboard()
     next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
+    shown = " ".join(block.value for block in app.markdown)
+    assert "**In your CV:** Docker" in shown
+    assert "Your email or phone number was not found" in shown
     button(app, "Prepare a version for this offer").click().run()
     button(app, "Write a letter").click().run()
     assert not app.exception
@@ -129,3 +132,14 @@ def test_keeps_the_level_when_the_kind_changes(project):
     app.radio(key="kind").set_value("job").run()
     assert app.selectbox(key="level").value == "junior"
     assert settings.load().level == "junior"
+
+
+def test_hides_more_words(project, prompts):
+    app = open_dashboard()
+    area = next(area for area in app.text_area if area.label.startswith("Other words"))
+    area.set_value("Student").run()
+    button(app, "Hide these words").click().run()
+    assert not app.exception
+    assert app.text[0].value.startswith("[NAME] - [HIDDEN]")
+    pipeline.update_profile(print)
+    assert "Student" not in prompts[0].split("CV CONTENT:")[1]
