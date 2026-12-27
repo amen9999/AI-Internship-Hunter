@@ -118,3 +118,14 @@ def test_saves_the_search_and_waits_until_it_is_complete(project, prompts):
 def test_explains_a_broken_settings_file(project):
     config.SEARCH_FILE.write_text('{"countries": ["Atlantis"]}', encoding="utf-8")
     assert r"unknown country\: Atlantis" in open_dashboard().error[0].value
+
+
+def test_keeps_the_level_when_the_kind_changes(project):
+    app = open_dashboard()
+    app.radio(key="kind").set_value("job").run()
+    app.selectbox(key="level").select("junior").run()
+    app.radio(key="kind").set_value("internship").run()
+    assert app.selectbox(key="level").disabled
+    app.radio(key="kind").set_value("job").run()
+    assert app.selectbox(key="level").value == "junior"
+    assert settings.load().level == "junior"

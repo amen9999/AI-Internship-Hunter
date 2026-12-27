@@ -66,9 +66,14 @@ def show_settings() -> SearchSettings:
     )
     st.multiselect("Countries", list(COUNTRIES), key="countries", placeholder="Choose countries")
     with st.expander("More options"):
-        if state.kind == "job":
-            state.setdefault("level", saved.level)
-            st.selectbox("Level", list(LEVELS), format_func=LEVELS.get, key="level")
+        # Always shown, because Streamlit forgets the choice of a field that is hidden
+        st.selectbox(
+            "Level",
+            list(LEVELS),
+            format_func=LEVELS.get,
+            key="level",
+            disabled=state.kind != "job",
+        )
         st.text_input("City", key="city", help="With one country only.")
         st.checkbox("Remote only", key="remote")
         st.date_input("I can start from", key="available_from", format="DD/MM/YYYY")
@@ -80,7 +85,7 @@ def show_settings() -> SearchSettings:
         )
     wanted = SearchSettings(
         kind=state.kind,
-        level=state.get("level", saved.level),
+        level=state.level,
         roles=state.roles.splitlines(),
         countries=state.countries,
         city=state.city,
