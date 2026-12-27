@@ -64,9 +64,9 @@ CERTIFICATES_TITLE = re.compile(r"\bcertifi\w*")
 
 WORK_LABELS = {
     "fr": {
-        "experience": "Expérience : ",
-        "projects": "Projets : ",
-        "experience projects": "Expérience et projets : ",
+        "experience": "Expérience\u00a0: ",
+        "projects": "Projets\u00a0: ",
+        "experience projects": "Expérience et projets\u00a0: ",
     },
     "en": {
         "experience": "Experience: ",
@@ -74,6 +74,8 @@ WORK_LABELS = {
         "experience projects": "Experience and projects: ",
     },
 }
+MONITORING = set("prometheus grafana loki alertmanager zabbix nagios datadog jaeger".split())
+MONITORING_LABEL = re.compile(r"monitoring|observab|supervision")
 # "Deployment of", where a CV in English says "Deployed"
 NOUN_FIRST = re.compile(r"^(?:\w+(?:ment|tion|sion)|set-?up|design) of\b", re.IGNORECASE)
 
@@ -436,7 +438,7 @@ class _Writer:
         if not parts:
             return ""
         label = WORK_LABELS[self.language][" ".join(sorted(kinds))]
-        return label + (" ; " if self.language == "fr" else "; ").join(parts) + "."
+        return label + ("\u00a0; " if self.language == "fr" else "; ").join(parts) + "."
 
     def _tools(self, entry: dict) -> list[str]:
         """The tools that the lines of this entry name, those of the offer first."""
@@ -577,6 +579,10 @@ class _Writer:
         # Only the first list of skills gets the new ones
         for skill in self.new_skills:
             place = self.placements.get(fold(skill))
+            # These tools only have one right place, when the CV has it
+            if fold(skill) in MONITORING:
+                same = [e["id"] for e in groups if MONITORING_LABEL.search(fold(e["label"]))]
+                place = same[0] if same else place
             added.setdefault(place if place in ids else None, []).append(skill)
         self.new_skills = [skill for skill in added.pop(None, [])]
         blocks = []
