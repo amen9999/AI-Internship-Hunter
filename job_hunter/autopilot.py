@@ -7,7 +7,7 @@ It never applies: the user sends each application after a yes.
 import json
 import re
 
-from job_hunter import config, documents, pipeline
+from job_hunter import config, documents, pipeline, review
 from job_hunter.errors import HunterError
 from job_hunter.pipeline import Log
 from job_hunter.privacy import EMAIL
@@ -103,6 +103,8 @@ def prepare(store: Store, log: Log, limit: int = MAX_PREPARED) -> int:
         try:
             write_both(saved)
             done += 1
+            # The opinion helps to decide, but the documents are ready without it
+            review.write_review(saved)
         except HunterError as error:
             log(f"Warning: {error}")
     log(f"{done} applications are ready for your answer.")

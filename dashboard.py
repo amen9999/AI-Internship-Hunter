@@ -11,7 +11,15 @@ from job_hunter.cv_reader import FILE_NAME, find_cv, read_cv
 from job_hunter.cv_writer import Block
 from job_hunter.errors import HunterError
 from job_hunter.matching import matched_skills
-from job_hunter.screens import forget, plain, show_facts, show_files, show_question, show_sending
+from job_hunter.screens import (
+    forget,
+    offer_words,
+    plain,
+    show_facts,
+    show_files,
+    show_question,
+    show_sending,
+)
 from job_hunter.settings import KINDS, LEVELS, SearchSettings
 from job_hunter.store import STATUSES, SavedOffer, Store
 
@@ -257,16 +265,6 @@ def show_documents(saved: SavedOffer, wanted: SearchSettings) -> None:
         show_application(saved)
     with check:
         show_ats_check(saved, wanted)
-
-
-def offer_words(saved: SavedOffer, cv: str) -> list[ats.Word]:
-    profile = pipeline.saved_profile()
-    skills = [skill.name for skill in profile.profile.technical_skills] if profile else []
-    asked = []
-    if saved.assessment:
-        skills += saved.assessment.missing_skills
-        asked = saved.assessment.asked_skills
-    return ats.important_words(saved.offer, asked, skills, cv)
 
 
 def show_ats_check(saved: SavedOffer, wanted: SearchSettings) -> None:

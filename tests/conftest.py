@@ -13,6 +13,7 @@ from job_hunter.offers import Offer
 from job_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer
 from job_hunter.page import Page
 from job_hunter.profile import CandidateProfile, Skill
+from job_hunter.review import Review
 from job_hunter.settings import SearchSettings
 
 # The search that is saved in the invented project
@@ -95,6 +96,16 @@ def prompts(monkeypatch):
         if answer_type in (cv_writer.Rewritten, letter.Rewritten):
             empty = "lines" if answer_type is cv_writer.Rewritten else "sentences"
             return answer_type(**{empty: []})
+        if answer_type is Review:
+            return Review(
+                verdict="good",
+                summary="Docker fits.",
+                cv_strong=["Docker is in the CV"],
+                cv_weak=["No *results*"],
+                letter_strong=["Short"],
+                letter_weak=["No project"],
+                to_check=["The start date"],
+            )
         if answer_type is Verdicts:
             numbers = [item["number"] for item in json.loads(prompt.split("SENTENCES:\n")[1])]
             return Verdicts(verdicts=[Verdict(number=n, unproven_parts=[]) for n in numbers])

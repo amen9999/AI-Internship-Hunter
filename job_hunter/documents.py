@@ -8,10 +8,12 @@ import hashlib
 import re
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, ValidationError
 
 from job_hunter import config, extra_facts, settings
+from job_hunter.ats import Check, reading_checks
 from job_hunter.cv_design import letter_to_pdf, letter_to_word, to_pdf, to_word
 from job_hunter.cv_reader import find_cv, read_cv
 from job_hunter.cv_writer import WrittenCV, write_cv
@@ -205,6 +207,16 @@ def cv_files(cv: WrittenCV) -> dict[str, bytes]:
     except HunterError:
         pass
     return files
+
+
+def reading_problems(cv: WrittenCV) -> list[Check]:
+    """What makes the new file hard to read for a program."""
+    files, name = cv_files(cv), config.required_setting("CANDIDATE_NAME")
+    kind = "pdf" if "pdf" in files else "docx"
+    with TemporaryDirectory() as folder:
+        file = Path(folder) / f"cv.{kind}"
+        file.write_bytes(files[kind])
+        return [check for check in reading_checks(file, read_cv(file), name) if not check.ok]
 
 
 def _contact_with_links() -> list[str]:

@@ -117,6 +117,9 @@ def test_the_user_only_says_yes_or_no(project, prompts):
     app = open_dashboard()
     assert r"Good \*fit\*" in markdown(app)
     assert "I use Docker" in markdown(app)
+    # The ATS check and the evaluation are there before the answer
+    assert "1 of 1 skills of the offer" in markdown(app)
+    assert r"No \*results\*" in markdown(app) and "The start date" in markdown(app)
     button(app, "Later").click().run()
     assert [b.key for b in app.button if b.label == "No"] == [f"no-{second}"]
     button(app, "No").click().run()

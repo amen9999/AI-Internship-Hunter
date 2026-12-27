@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 import streamlit as st
 
-from job_hunter import autopilot, config, documents, extra_facts
+from job_hunter import ats, autopilot, config, documents, extra_facts, pipeline, review
 from job_hunter.errors import HunterError
 from job_hunter.extra_facts import FoundFact
 from job_hunter.store import SavedOffer, Store
@@ -48,6 +48,12 @@ def show_question(waiting: list[SavedOffer], store: Store) -> None:
         for paragraph in letter.text.split("\n\n"):
             st.markdown(plain(paragraph))
 
+    left, right = st.columns(2)
+    with left.container(border=True):
+        show_ats(saved, cv)
+    with right.container(border=True):
+        show_review(saved)
+
     st.markdown(
         "**Do you want to apply?** Yes means that you read both, and that all of it is true."
     )
@@ -80,6 +86,74 @@ def show_question(waiting: list[SavedOffer], store: Store) -> None:
         width="stretch",
         on_click=st.session_state.update,
         args=({"documents_for": saved.id},),
+    )
+
+
+def offer_words(saved: SavedOffer, cv: str) -> list[ats.Word]:
+    profile = pipeline.saved_profile()
+    skills = [skill.name for skill in profile.profile.technical_skills] if profile else []
+    asked = []
+    if saved.assessment:
+        skills += saved.assessment.missing_skills
+        asked = saved.assessment.asked_skills
+    return ats.important_words(saved.offer, asked, skills, cv)
+
+
+def show_ats(saved: SavedOffer, cv: documents.CvDraft) -> None:
+    """What the software of a recruiter finds in the new CV."""
+    st.markdown("**ATS check of the new CV**")
+    words = offer_words(saved, documents.cv_text(cv.cv))
+    same = [word.name for word in words if word.state == "same"]
+    if words:
+        st.write(f"{len(same)} of {len(words)} skills of the offer are in the CV.")
+    if same:
+        st.markdown(f"✅ {plain(', '.join(same))}")
+    for word in words:
+        if word.state == "other name":
+            st.markdown(f"⚠️ {plain(word.name)}: the CV says {plain(word.in_cv)}")
+    missing = [word.name for word in words if word.state == "missing"]
+    if missing:
+        st.markdown(f"❌ Missing: {plain(', '.join(missing))}")
+    problems = [check.text for check in documents.reading_problems(cv.cv)]
+    for text in problems:
+        st.markdown(f"⚠️ {plain(text)}")
+    if not problems:
+        st.markdown("✅ A program can read the file.")
+
+
+VERDICTS = {"strong": "🟢 Strong", "good": "🟡 Good, with weak points", "weak": "🔴 Weak"}
+
+
+def show_review(saved: SavedOffer) -> None:
+    st.markdown("**Evaluation by Gemini**")
+    found = review.saved_review(saved)
+    current = found is not None and review.is_current(found, saved)
+    if not current:
+        st.write("You changed the text after the evaluation." if found else "Not evaluated yet.")
+        if st.button("Evaluate", key=f"review-{saved.id}"):
+            try:
+                with st.spinner("Gemini is reading both..."):
+                    review.write_review(saved)
+            except HunterError as error:
+                st.error(plain(str(error)))
+            else:
+                st.rerun()
+    if not found:
+        return
+    opinion = found.review
+    st.markdown(f"{VERDICTS[opinion.verdict]}: {plain(opinion.summary)}")
+    for title, strong, weak in (
+        ("CV", opinion.cv_strong, opinion.cv_weak),
+        ("Letter", opinion.letter_strong, opinion.letter_weak),
+    ):
+        lines = [f"- ✅ {plain(text)}" for text in strong] + [f"- ⚠️ {plain(text)}" for text in weak]
+        st.markdown(f"*{title}*\n" + "\n".join(lines))
+    if opinion.to_check:
+        st.markdown(
+            "*Check before you send*\n" + "\n".join(f"- {plain(t)}" for t in opinion.to_check)
+        )
+    st.caption(
+        "This is the opinion of an AI. It can be wrong, and another run can say more or less."
     )
 
 

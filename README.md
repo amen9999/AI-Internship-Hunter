@@ -30,6 +30,8 @@ A Python app that finds the jobs or internships that fit your CV, in any field. 
 
 One click searches, checks and scores the offers, then writes the CV and the cover letter for the 3 best ones (score of 70 or more). The dashboard shows them one at a time, and you only answer **Yes**, **No** or **Later**.
 
+Before you answer, you see both documents, the ATS check of the new CV, and an evaluation: what is strong, what is weak, and what to verify. The evaluation is the opinion of an AI, and not a promise about the recruiter.
+
 After a yes, you get the files, the application page, and the usual answers ready to copy. If the offer gives an email address for applications, a button opens your own email program with the message. **You always send the application yourself.** Most job sites forbid automatic applications and can block your account.
 
 On Windows, the dashboard can start this search every day and open when offers wait for you. A daily run searches only some of your countries, about 6 requests, to stay under the 200 free requests of JSearch each month.
