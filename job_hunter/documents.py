@@ -153,7 +153,7 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
     found = find_facts(entries, hidden, numbered)
     for fact in found:
         fact.text, fact.found = words.show(fact.text), words.show(fact.found)
-        fact.quote = words.show(fact.quote)
+        fact.quote, fact.entry = words.show(fact.quote), words.show(fact.entry)
     if goals:
         goal = goals["en" if other_language(anonymized, "fr") else "fr"]
         found = [fact for fact in found if fact.kind != "goal"]
@@ -189,11 +189,6 @@ def _hide(text: str, words: HiddenWords) -> str:
     return anonymize_cv(words.hide(text)).text if text else ""
 
 
-def show_hidden(text: str) -> str:
-    """The title of a job with its hidden words, for the screen."""
-    return number_words(*_read_original())[1].show(text) if "[HIDDEN" in text else text
-
-
 def _entries(anonymized: str, numbered: str) -> list[Entry]:
     lines = numbered.split("\n")
     return [
@@ -220,7 +215,9 @@ def _anonymized_facts(words: HiddenWords) -> extra_facts.ExtraFacts:
             "goal": _hide(facts.goal, words),
             "languages": _hide(facts.languages, words),
             "certificates": _hide(facts.certificates, words),
-            "entries": {title: _hide(text, words) for title, text in facts.entries.items()},
+            "entries": {
+                _hide(title, words): _hide(text, words) for title, text in facts.entries.items()
+            },
         }
     )
 

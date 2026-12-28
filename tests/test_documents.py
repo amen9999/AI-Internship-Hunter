@@ -6,10 +6,10 @@ import pytest
 from docx import Document
 from pypdf import PdfReader
 
-from job_hunter import config, documents, extra_facts, gemini
+from job_hunter import config, documents, extra_facts, gemini, pipeline
 from job_hunter.cv_writer import CvAnswer
 from job_hunter.errors import HunterError
-from job_hunter.hidden import number_words
+from job_hunter.hidden import HiddenWords, number_words
 from job_hunter.letter import LetterAnswer, Verdicts
 from job_hunter.offers import Offer
 from job_hunter.outline import (
@@ -172,6 +172,17 @@ def test_hidden_words_come_back_only_on_this_computer(project, monkeypatch):
     assert "At Example SA, I used Docker for EXAMPLE SA." in letter.text
     assert not letter.letter.left_out
     assert not any("example sa" in prompt.lower() for prompt in prompts)
+
+
+def test_a_fact_keeps_its_job_when_the_hidden_words_change(project, monkeypatch):
+    title = "Intern, Example SA"
+    fact = extra_facts.FoundFact(kind="entry", text="12 reports for Other SA", entry=title)
+    extra_facts.save(extra_facts.SavedFacts(facts=[fact], checked=date.today()))
+    pipeline.save_hidden_words("Example SA")
+    assert extra_facts.load().checked is None
+    pipeline.save_hidden_words("")
+    for words, sent in (([], title), (["Other SA", "Example SA"], "Intern, [HIDDEN 2]")):
+        assert list(documents._anonymized_facts(HiddenWords(words)).entries) == [sent]
 
 
 def test_a_line_that_cannot_be_compared_is_never_sent():

@@ -15,6 +15,7 @@ from job_hunter.config import letter_model
 from job_hunter.dates import split_dates
 from job_hunter.extra_facts import YOU, FoundFact
 from job_hunter.facts import Fact
+from job_hunter.hidden import NUMBERED
 from job_hunter.letter import (
     _names_and_numbers,
     other_language,
@@ -346,7 +347,9 @@ def _named_near(entry: Entry, entries: list[Entry], quote: str, text: str) -> bo
 
 
 def _names(entry: Entry, text: str) -> bool:
-    title = split_dates(entry.title)[0]
+    # "[HIDDEN 1]" and "[HIDDEN 2]" are two different names
+    text = NUMBERED.sub(r"hiddenword\1x", text)
+    title = NUMBERED.sub(r"hiddenword\1x", split_dates(entry.title)[0])
     words = set(re.findall(r"[^\W_]{3,}", fold(text)))
     if entry.kind == "experience":
         # The company is the part without a word such as "intern"

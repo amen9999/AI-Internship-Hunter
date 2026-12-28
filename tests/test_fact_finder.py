@@ -14,6 +14,7 @@ from job_hunter.fact_finder import (
     PageFact,
     Quote,
     _is_new,
+    belongs,
     find_facts,
 )
 from job_hunter.letter import Verdict, Verdicts
@@ -239,3 +240,10 @@ def test_reads_what_was_written_in_the_old_form(project):
     assert extra_facts.used() == old
     extra_facts.save(SavedFacts())
     assert extra_facts.used() == ExtraFacts()
+
+
+def test_two_hidden_companies_are_not_the_same():
+    entry = Entry(kind="experience", title="Intern, [HIDDEN 2]", text="Intern, [HIDDEN 2]")
+    for number, result in ((1, ""), (2, "sure")):
+        page = Source(name="game", text=f"A game made at [HIDDEN {number}]")
+        assert belongs(entry, [entry], "", page, [page]) == result

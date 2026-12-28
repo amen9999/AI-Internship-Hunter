@@ -427,7 +427,7 @@ def _show_group(facts: list[FoundFact], numbers: list[int]) -> dict[int, FoundFa
     changed, title = {}, None
     for number in sorted(numbers, key=lambda n: (list(KINDS) + ["entry"]).index(facts[n].kind)):
         fact = facts[number]
-        name = KINDS.get(fact.kind) or documents.show_hidden(fact.entry)
+        name = KINDS.get(fact.kind) or fact.entry
         if name != title:
             title = name
             st.markdown(f"**{plain(name)}**")

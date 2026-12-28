@@ -23,6 +23,9 @@ from job_hunter.text import fold
         ("Ausbildung Kaufmann", ""),
         ("Harjoittelija, markkinointi", ""),
         ("Cloud Engineer", "Stage de fin d'études de 6 mois."),
+        ("Praktikanten gesucht (m/w/d)", ""),
+        ("Praktikum als Koordinator", ""),
+        ("Stage - Assistant responsable marketing", ""),
     ],
 )
 def test_keeps_internships(title, description):
@@ -42,6 +45,10 @@ def test_keeps_internships(title, description):
         ("DevOps Engineer", "At this stage we need help with Docker."),
         ("Example Cloud - DevOps - CDI Paris", "Stage de fin d'études accepté comme expérience."),
         ("International Cloud Engineer", ""),
+        ("Betreuer für Praktikanten", ""),
+        ("Stagiairs begeleider", ""),
+        ("Internship Coordinator", ""),
+        ("Chargé des stages et de l'alternance", ""),
     ],
 )
 def test_drops_other_offers(title, description):

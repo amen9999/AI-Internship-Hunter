@@ -16,9 +16,16 @@ def _words(*words: str) -> re.Pattern:
     return re.compile(rf"(?<!\w)(?:{'|'.join(words)})(?!\w)")
 
 
-# "stage" is French for internship, but not in these English expressions
+# "stage" is French for internship, but not in the first expressions. The others are the people
+# who take care of the interns
 NOT_AN_INTERNSHIP = re.compile(
     r"\b(?:early|late|later|growth|seed|multi|any|every|each|first|next)[ -]stages?\b"
+    r"|\b(?:interns?|internships?|trainees?|apprentices?(?:hip)?) "
+    r"(?:coordinator|supervisor|program(?:me)? manager)\b"
+    r"|\b(?:responsable|gestionnaire|coordinat\w+|chargee?) (?:de |des |les )*"
+    r"(?:stages|stagiaires|alternances?|alternants|apprentis)\b(?: et (?:de |l.|des )*\w+)?"
+    r"|\b\w*(?:betreu|ausbilder|koordinat|leiter)\w* (?:\w+ )?(?:praktikant|auszubildende)\w*"
+    r"|\bstagiairs? ?begeleid\w*"
 )
 
 # By language, so that a missing word is easy to see

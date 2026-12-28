@@ -293,7 +293,12 @@ def write_letter(
 
 
 def language_rule(language: str | None) -> str:
-    return f'always "{language}"' if language else '"fr" if the offer is in French, else "en"'
+    if language:
+        return f'always "{language}"'
+    return (
+        '"fr" if the company wrote the title or the text of the offer in French, else "en". '
+        "The language of the job site around it doesn't matter"
+    )
 
 
 def build_letter(
