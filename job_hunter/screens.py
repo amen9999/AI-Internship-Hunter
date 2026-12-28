@@ -1,13 +1,15 @@
 """The main screens of the dashboard: one question for each offer, then how to send it."""
 
 import re
+from pathlib import Path
 from urllib.parse import quote
 
 import streamlit as st
 
-from job_hunter import autopilot, config, documents, extra_facts, review
+from job_hunter import autopilot, config, design, documents, extra_facts, review
 from job_hunter.errors import HunterError
 from job_hunter.extra_facts import FoundFact
+from job_hunter.online import document_files
 from job_hunter.store import SavedOffer, Store
 
 
@@ -299,6 +301,7 @@ def _email(address: str, saved: SavedOffer, french: bool) -> str:
 def show_files(cv: documents.CvDraft | None, letter: documents.Draft | None) -> None:
     name = config.required_setting("CANDIDATE_NAME")
     language = cv.cv.language if cv else "en"
+    show_design()
     ready = {}
     if cv:
         ready[f"CV {name}"] = ("CV", documents.cv_files(cv.cv))
@@ -314,6 +317,33 @@ def show_files(cv: documents.CvDraft | None, letter: documents.Draft | None) -> 
         right.download_button(f"Download the {what} as Word", files["docx"], f"{file_name}.docx")
 
 
+DESIGNS = {"simple": "Simple", "modern": "Modern", "classic": "Classic"}
+COLORS = {"blue": "Blue", "green": "Green", "red": "Red", "black": "Black"}
+
+
+def show_design() -> None:
+    """The choice stays for the next applications."""
+    saved = design.load()
+    left, right = st.columns(2)
+    style = left.selectbox(
+        "Design",
+        list(DESIGNS),
+        list(DESIGNS).index(saved.style),
+        format_func=DESIGNS.get,
+        key="design-style",
+    )
+    color = right.selectbox(
+        "Color",
+        list(COLORS),
+        list(COLORS).index(saved.color),
+        format_func=COLORS.get,
+        key="design-color",
+    )
+    chosen = design.Design(style=style, color=color)
+    if chosen != saved:
+        design.save(chosen)
+
+
 KINDS = {
     "goal": "What you look for",
     "language": "Languages",
@@ -326,7 +356,7 @@ def show_facts() -> None:
     """The facts that the app found. The user only removes or corrects them."""
     saved = extra_facts.load()
     count = sum(fact.used for fact in saved.facts)
-    with st.expander(f"Facts found in your GitHub and portfolio ({count} used)"):
+    with st.expander(f"Facts found in your pages and files ({count} used)"):
         st.caption(
             "The app reads the links of your CV once a day, and the next CV uses the ticked lines. "
             "Untick a line to leave it out, or correct it."
@@ -346,10 +376,26 @@ def show_facts() -> None:
             key="facts-note",
             placeholder="I speak German a little. My website is example.org",
         )
+        files = st.file_uploader(
+            "Add files about you, such as your LinkedIn profile",
+            type=["pdf", "docx"],
+            accept_multiple_files=True,
+            # Another key gives an empty field after the files are saved
+            key=f"facts-files-{st.session_state.get('files-round', 0)}",
+            help="The app can't read LinkedIn itself. On your profile, choose Save to PDF, and add "
+            "the file here. Your personal details are removed before Gemini reads it.",
+        )
+        for file in document_files(config.DOCUMENTS_FOLDER):
+            name, remove = st.columns([5, 1])
+            name.write(plain(file.name))
+            remove.button(
+                "Remove", key=f"remove-{file.name}", on_click=_remove_file, args=(file.name,)
+            )
         if st.button("Look again"):
+            _save_files(files)
             extra_facts.save(extra_facts.load().model_copy(update={"note": note}))
             try:
-                with st.spinner("Reading your pages..."):
+                with st.spinner("Reading your pages and files..."):
                     documents.update_facts(force=True)
             except HunterError as error:
                 st.error(plain(str(error)))
@@ -358,11 +404,30 @@ def show_facts() -> None:
                 st.rerun()
 
 
+def _save_files(files: list) -> None:
+    if not files:
+        return
+    config.DOCUMENTS_FOLDER.mkdir(parents=True, exist_ok=True)
+    for file in files:
+        # Only the name, so that a file can't be saved in another folder
+        (config.DOCUMENTS_FOLDER / Path(file.name).name).write_bytes(file.getvalue())
+    st.session_state["files-round"] = st.session_state.get("files-round", 0) + 1
+
+
+def _remove_file(name: str) -> None:
+    """The facts of this file go away with it."""
+    (config.DOCUMENTS_FOLDER / name).unlink(missing_ok=True)
+    saved = extra_facts.load()
+    facts = [fact for fact in saved.facts if fact.source != name]
+    extra_facts.save(saved.model_copy(update={"facts": facts}))
+    forget("fact-")
+
+
 def _show_group(facts: list[FoundFact], numbers: list[int]) -> dict[int, FoundFact]:
     changed, title = {}, None
     for number in sorted(numbers, key=lambda n: (list(KINDS) + ["entry"]).index(facts[n].kind)):
         fact = facts[number]
-        name = KINDS.get(fact.kind) or fact.entry
+        name = KINDS.get(fact.kind) or documents.show_hidden(fact.entry)
         if name != title:
             title = name
             st.markdown(f"**{plain(name)}**")

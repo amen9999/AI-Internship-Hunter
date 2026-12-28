@@ -15,10 +15,10 @@ A Python app that finds the jobs or internships that fit your CV, in any field. 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the right kind of job and a database saves them. The matching compares them with the profile. Gemini writes a CV and a letter for the 3 best offers, with facts from the CV and the public pages of the user. After the checks, the dashboard asks yes or no." src="docs/images/architecture-light.svg">
+  <img alt="The CV goes through a privacy step, then Gemini turns it into a profile. The job search finds offers, a filter keeps the right kind of job and a database saves them. The matching compares them with the profile. Gemini writes a CV and a letter for the 3 best offers, with facts from the CV and from the pages and files of the user. After the checks, the dashboard asks yes or no." src="docs/images/architecture-light.svg">
 </picture>
 
-1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line. You can hide more words, such as your school or a company, and nothing is sent before you approve the text.
+1. **Privacy:** the program reads the CV (PDF or Word) and removes the name, emails, phone numbers, links, address, date of birth and the contact line. You can hide more words, such as your school or a company, and nothing is sent before you approve the text. Gemini only sees a mark such as `[HIDDEN 1]`, and the app puts the word back in your CV and letter on your computer.
 2. **Profile:** Gemini reads the anonymized text and lists the skills, with evidence from the CV for each one.
 3. **Search:** the [JSearch API](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) looks for each job title in each country. For an internship, it adds the local word, such as "stage" or "Praktikum". When its limit is reached, the app uses Tavily or DuckDuckGo until the limit resets. When a result is a page with a list of jobs, the app follows its links.
 4. **Filter:** the app keeps internships, or jobs of your level. The job title decides first, so an internship that mentions "the engineering manager" is kept. For a job, the years of experience in the text count too.
@@ -44,16 +44,16 @@ This example uses an invented offer and CV:
 
 ## Prepare an application
 
-For each offer, one button writes a CV and a cover letter together, in the language of the offer (French or English), as PDF and Word files.
+For each offer, one button writes a CV and a cover letter together, in the language of the offer (French or English), as PDF and Word files. You can choose between 3 designs and 4 colors, all easy to read for a program. The PDF has the Latin, Greek and Cyrillic letters. For the others, such as Arabic or Chinese, use the Word file.
 
 - **CV:** a headline and summary for this offer, clearer points, the tools that your jobs and projects name but your list of skills forgets, and the parts that fit the offer first.
 - **Cover letter:** the app chooses the lines of your CV that fit the offer, and Gemini turns each one into a sentence. The app writes the rest itself, such as the greeting.
-- **Facts from your pages:** once a day, the app reads the public GitHub projects and the portfolio linked in your CV. It finds your languages, what you look for, and real numbers about your jobs and projects. Each fact keeps the words that prove it. When a project is not clearly the one in your CV, or was made by a team, the app asks you first.
+- **Facts from your pages and files:** once a day, the app reads the public GitHub and GitLab projects and the websites linked in your CV. You can also add files, such as the PDF of your LinkedIn profile. It finds your languages, what you look for, and real numbers about your jobs and projects. Each fact keeps the words that prove it. When a project is not clearly the one in your CV, or was made by a team, the app asks you first.
 - **ATS check:** many companies store CVs in an applicant tracking system, which reads their text and searches words. The check shows which skills of the offer your CV has, writes in another way or misses, and what makes your file hard to read. It runs on your computer and gives no score, because each system is different.
 
 **Nothing should be invented.** Rules compare the names, numbers and claims of each new line with the line of the CV that it comes from. Then a second request to Gemini compares only these two lines. A line that fails is written again, and after a second failure your own words are kept, or the line is left out if it can't be translated. A missing skill is shown, and never added. You see each change next to your own words and can correct it before the download.
 
-Your name, contact details and links are added on your computer, and never sent to Gemini. They are also removed from the text of your public pages.
+Your name, contact details and links are added on your computer, and never sent to Gemini. They are also removed from the text of your pages and files.
 
 ## Run it
 

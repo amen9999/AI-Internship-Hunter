@@ -219,7 +219,7 @@ def find_facts(entries: list[Entry], sources: list[Source], cv: str) -> list[Fou
 
 
 def _ask_general(general, entries, sources, cv, rules, add) -> None:
-    pages = [{"source_id": n, "name": s.name, "text": s.text} for n, s in enumerate(general)]
+    pages = [{"source_id": n, "text": s.text} for n, s in enumerate(general)]
     items = [{"entry_id": n, "title": entry.title} for n, entry in enumerate(entries)]
     answer = gemini.ask(
         f"{PROMPT.format(maximum=MAX_USED)}\nRules for the facts:\n{rules}"

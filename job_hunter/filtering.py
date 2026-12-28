@@ -21,58 +21,102 @@ NOT_AN_INTERNSHIP = re.compile(
     r"\b(?:early|late|later|growth|seed|multi|any|every|each|first|next)[ -]stages?\b"
 )
 
+# By language, so that a missing word is easy to see
 INTERNSHIP = _words(
+    # English
     r"interns?",
     r"internships?",
     r"trainees?",
     r"traineeships?",
     r"co-?ops?",
     r"placement (?:year|student)",
+    r"(?:industrial|student) placement",
+    r"working student",
+    r"apprentices?(?:hip)?",
+    # French
     r"stages?",
     r"stagiaires?",
     r"pfe",
     r"alternances?",
     r"alternante?s?",
     r"apprenti(?:e|s|es|ssage)?",
-    r"apprentices?(?:hip)?",
-    r"praktikum",
-    r"praktikant(?:in)?",
-    r"werkstudent(?:in)?",
-    r"working student",
-    r"practicas",
-    r"becari[oa]s?",
-    r"tirocini[oi]?",
-    r"stagista",
-    r"afstudeerstage",
-    r"stagiair",
-    r"estagi(?:os?|ari[oa]s?)",
-    r"staz",
-    r"stazyst(?:a|ka)",
-    r"praktik(?:ant|plats)?",
-    r"harjoittelija",
-    r"harjoittelu",
+    # German
+    r"\w*praktikum(?:s\w*)?",
+    r"\w*praktika",
+    r"\w*praktikant(?:in|innen|en)?",
+    r"praxissemester",
+    r"werkstudent(?:in|innen|en)?",
+    r"werkstudierende[rn]?",
+    r"(?:abschluss|bachelor|master)arbeit",
     r"ausbildung",
+    r"ausbildungsplatz",
     r"azubi",
     r"auszubildende[rn]?",
     r"duales studium",
+    # Dutch
+    r"(?:afstudeer|meewerk|meeloop|onderzoeks|hbo|wo|mbo)-?stage",
+    r"stageplaats",
+    r"stageplek",
+    r"stagiairs?",
+    r"afstudeer(?:der|opdracht)",
     r"leerling",
+    r"werkstudenten",
+    # Spanish
+    r"practicas",
+    r"practicantes?",
+    r"becari[oa]s?",
+    r"pasant(?:e|es|ia|ias)",
     r"aprendi(?:z|zes|ces)",
+    # Italian
+    r"tirocini[oi]?",
+    r"tirocinant[ei]",
+    r"stagist[aei]",
     r"apprendist[aie]",
-    r"متدرب",
-    r"تدريب",
+    r"apprendistato",
+    # Portuguese
+    r"estagi(?:os?|ari[oa]s?)",
+    r"jovem aprendiz",
+    # Polish
+    r"staz(?:u|e)?",
+    r"stazyst(?:a|ka|ow)",
+    r"praktyk(?:a|i|ant|antka)",
+    # Danish, Norwegian and Swedish
+    r"praktik(?:ant|anter|plats|plads)?",
+    r"praksisplass",
+    r"studentermedhj(?:ae|\u00e6)lper",
+    r"elev(?:plads)?",
+    r"laerling",
+    r"l\u00e6rling",
+    r"larling",
+    r"examensarbete",
+    r"exjobb",
+    # Finnish
+    r"\w*harjoittelij(?:a|at|aa|oita)",
+    r"\w*harjoittelu(?:paikka)?",
+    r"oppisopimus",
+    # Arabic
+    r"(?:ال)?متدرب(?:ة|ين)?",
+    r"(?:ال)?تدريب",
 )
 JUNIOR = _words(
-    r"junior",
+    r"junior(?:a|e|es)?",
     r"jr",
     r"graduate",
     r"entry[ -]level",
     r"debutante?",
+    r"jeune diplomee?",
     r"berufseinsteiger(?:in)?",
+    r"absolvent(?:in|en)?",
     r"neolaureat[oai]",
     r"recem[ -]formad[oa]",
-    r"recien graduad[oa]",
+    r"recien (?:graduad|titulad|egresad)[oa]",
     r"mlodsz[ya]",
     r"starter",
+    r"nyutdannet",
+    r"nyuddannet",
+    r"nyexaminerad",
+    r"vastavalmistunut",
+    r"حديث التخرج",
 )
 SENIORITY = [
     r"senior",
@@ -93,11 +137,22 @@ SENIORITY = [
     r"gerente",
     r"jefe",
     r"direttore",
-    r"responsabile",
+    r"responsa(?:ble|bile)",
     r"diretora?",
     r"hoofd",
     r"starsz[ya]",
     r"kierownik",
+    r"kierowniczka",
+    r"glowny",
+    r"abteilungsleiter(?:in)?",
+    r"teamleiter(?:in)?",
+    r"projektleiter(?:in)?",
+    r"(?:team|projekt|prosjekt|afdelings|avdelings)leder",
+    r"sjef",
+    r"\w*paallikko",
+    r"johtaja",
+    r"مدير",
+    r"خبير",
 ]
 SENIOR = _words(*SENIORITY)
 NOT_FOR_STUDENTS = _words(r"cdi", r"permanent", *SENIORITY)
@@ -109,10 +164,10 @@ INTERNSHIP_DESCRIPTION = re.compile(
     r"|stage (?:de|d.une duree de) \d|duree du stage|offre de stage)\b"
 )
 
-YEAR = r"(?:years?|yrs|ans|annees|anos|anni|jaar|jahren?|lata?|ars?|vuoden|vuotta)"
+YEAR = r"(?:years?|yrs|ans|annees|anos|anni|jaar|jahren?|lata?|ars?|vuoden|vuotta|سنوات|سنة|سنين)"
 EXPERIENCE = (
     r"(?:experience|experiencia|esperienza|ervaring|\w*erfahrung|doswiadczeni[ae]|erfaring"
-    r"|\w*erfarenhet|\w*kokemus\w*)"
+    r"|\w*erfarenhet|\w*kokemus\w*|خبرة)"
 )
 YEARS = re.compile(
     # "3-5 years of experience"

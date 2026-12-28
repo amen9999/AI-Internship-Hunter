@@ -18,6 +18,7 @@ from job_hunter.config import letter_model
 from job_hunter.dates import DATES_AT_END, split_dates, translate_dates
 from job_hunter.extra_facts import ExtraFacts, split
 from job_hunter.facts import HIDDEN, Fact
+from job_hunter.hidden import lost_words
 from job_hunter.letter import MAX_OFFER, check, language_rule, other_language, with_articles
 from job_hunter.matching import has_skill
 from job_hunter.offers import Offer
@@ -141,6 +142,8 @@ RULES = """
   quality or responsibility, and never make it sound more important.
 - Keep every fact, name, technology, number and purpose ("afin de ...") of the line. Keep names
   as they are.
+- "[HIDDEN 1]" stands for a word that the candidate hides, such as a company or a school. Copy it
+  with its brackets and number, at the place of the word.
 - Use a word of the offer only when it means the same as the word of the line.
 - point: start with the action, without "I", and without a dot at the end. In English, use the
   past tense for every point, such as "Deployed" or "Set up", never "Deployment of", and
@@ -512,6 +515,11 @@ class _Writer:
             number: "It is a copy of lines of the CV, not a sentence."
             for number, text in texts.items()
             if number in self.summary_ids and number not in same and _is_copy(text, facts[number])
+        }
+        refused |= {
+            number: f"It must keep {', '.join(lost)}."
+            for number, text in texts.items()
+            if text and number in self.lines and (lost := lost_words(text, facts[number].text))
         }
         changed = {n: text for n, text in texts.items() if n not in same and n not in refused}
         translated = [] if self.same_language else [n for n in changed if self._kind(n) != "point"]

@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from io import BytesIO
 
@@ -6,15 +7,22 @@ from docx import Document
 from pypdf import PdfReader
 
 from job_hunter import config, documents, extra_facts, gemini
+from job_hunter.cv_writer import CvAnswer
 from job_hunter.errors import HunterError
+from job_hunter.hidden import number_words
+from job_hunter.letter import LetterAnswer, Verdicts
+from job_hunter.offers import Offer
 from job_hunter.outline import (
     EntryAnswer,
+    Outline,
     OutlineAnswer,
     SectionAnswer,
     build_outline,
     separate_labels,
 )
 from job_hunter.privacy import anonymize
+from job_hunter.profile import CandidateProfile, Skill
+from job_hunter.store import SavedOffer
 
 LINES = """Zoé
 Karoui
@@ -106,3 +114,88 @@ def test_each_skill_line_stays_apart():
     outline = separate_labels(build_outline(OutlineAnswer(sections=[section]), 5), lines)
     titles = [(e.title.first, e.title.last) for e in outline.sections[0].entries]
     assert titles == [(1, 2), (3, 3), (4, 4)]
+
+
+def test_hidden_words_come_back_only_on_this_computer(project, monkeypatch):
+    cv = "Student|zoe@example.com|EXPERIENCE|Web intern, Example SA, 2026|- Docker for EXAMPLE SA"
+    document = Document()
+    for line in cv.split("|"):
+        document.add_paragraph(line)
+    document.save(project / "cv" / "original_cv.docx")
+    config.HIDDEN_WORDS_FILE.parent.mkdir(exist_ok=True)
+    config.HIDDEN_WORDS_FILE.write_text("example sa", encoding="utf-8")
+    point = "Used Docker for [HIDDEN 2]"
+    title = "Web intern, [HIDDEN 1]"
+    prompts = []
+
+    def ask(prompt, kind, model=None):
+        prompts.append(prompt)
+        if kind is OutlineAnswer:
+            entries = [EntryAnswer(first_line=3, points=[4])]
+            section = SectionAnswer(title_line=2, kind="experience", entries=entries)
+            return OutlineAnswer(sections=[section])
+        if kind is CvAnswer:
+            lines = json.loads(prompt.split("LINES:\n")[1].split("\n\nNEW")[0])
+            new = {"title": title, "point": point}
+            return CvAnswer(
+                language="en",
+                same_language_as_cv=True,
+                headline="Student",
+                summary=[],
+                lines=[{"id": line["id"], "text": new.get(line["kind"], "")} for line in lines],
+                skill_groups=[],
+            )
+        if kind is LetterAnswer:
+            text = "At [HIDDEN 1], I used Docker for [HIDDEN 2]."
+            return LetterAnswer(
+                language="en",
+                same_language_as_cv=True,
+                job_title="",
+                main_task="",
+                sentences=[{"fact": 0, "text": text}],
+            )
+        items = json.loads(prompt.split("SENTENCES:\n")[1])
+        return Verdicts(verdicts=[{"number": i["number"], "unproven_parts": []} for i in items])
+
+    monkeypatch.setattr(gemini, "ask", ask)
+    skill = Skill(name="Docker", category="", evidence="")
+    profile = CandidateProfile(technical_skills=[skill])
+    monkeypatch.setattr(documents, "_profile", lambda: profile)
+    offer = Offer(title="Intern", description="Docker")
+    saved = SavedOffer(id=1, offer=offer, first_seen=date.today(), last_seen=date.today())
+
+    written = documents.draft_cv(saved).cv
+    texts = [block.text for block in written.blocks]
+    assert "Web intern, Example SA" in texts
+    assert "Used Docker for EXAMPLE SA" in texts
+    letter = documents.draft_letter(saved, written)
+    assert "At Example SA, I used Docker for EXAMPLE SA." in letter.text
+    assert not letter.letter.left_out
+    assert not any("example sa" in prompt.lower() for prompt in prompts)
+
+
+def test_a_line_that_cannot_be_compared_is_never_sent():
+    text, words = number_words(["At Example", "Other"], "At [HIDDEN]\nNot the same [HIDDEN]")
+    assert text == "At [HIDDEN 1]\nNot the same [HIDDEN]"
+    assert words.show("[HIDDEN 1] [HIDDEN 9]") == "Example [HIDDEN 9]"
+    assert words.hide("I like example, not examples") == "I like [HIDDEN 1], not examples"
+
+
+def test_the_facts_of_a_file_go_through_the_privacy_step(project, monkeypatch):
+    folder = config.DOCUMENTS_FOLDER
+    folder.mkdir()
+    document = Document()
+    document.add_paragraph("Zoe Karoui speaks English, level B2")
+    document.save(folder / "Zoe Karoui.docx")
+    (folder / "broken.pdf").write_bytes(b"not a PDF")
+    seen = []
+
+    def find(entries, sources, cv):
+        seen.extend(sources)
+        return []
+
+    monkeypatch.setattr(documents, "find_facts", find)
+    monkeypatch.setattr(documents, "read_sources", lambda text: [])
+    monkeypatch.setattr(documents, "_outline", lambda text: Outline(header=None, sections=[]))
+    assert documents.update_facts(force=True)
+    assert [source.text for source in seen] == ["[NAME] speaks English, level B2"]

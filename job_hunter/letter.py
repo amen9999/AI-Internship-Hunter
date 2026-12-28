@@ -84,6 +84,8 @@ RULES = """
   first: "I deployed ... with Terraform, and I set up its monitoring with CloudWatch".
 - Say only what the fact says. Never add a level, number, result, purpose, user, client, quality
   or responsibility, and never make it sound better.
+- "[HIDDEN 1]" stands for a word that the candidate hides, such as a company or a school. Copy it
+  with its brackets and number, at the place of the word.
 - Keep the names of technologies, companies and projects as they are. You don't need to use all
   of them.
 - "context" is the job or project of the fact. Say its name in the first sentence about it, in a
@@ -436,7 +438,7 @@ def second_check(texts: dict[int, str], facts: list[Fact]) -> dict[int, str]:
 
 def problem(text: str, proof: str, translated: bool = False) -> str | None:
     """The first check: the names, technologies, numbers and claims that are not in the proof."""
-    if re.search(r"\[[^\]]*\]", text):
+    if any(mark not in proof for mark in re.findall(r"\[[^\]]*\]", text)):
         return "It contains a placeholder."
     folded, flat_proof = _flat(text), _flat(proof)
     # The proof can say "Licence" or "Master" without the word "degree"

@@ -19,7 +19,7 @@ COUNTRIES = {
     "Canada": Country("ca"),
     "Denmark": Country("dk", "praktik"),
     "Egypt": Country("eg"),
-    "Finland": Country("fi"),
+    "Finland": Country("fi", "harjoittelu"),
     "France": Country("fr", "stage"),
     "Germany": Country("de", "Praktikum"),
     "India": Country("in"),
