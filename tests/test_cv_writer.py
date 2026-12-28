@@ -289,3 +289,62 @@ def test_a_line_that_lost_its_details_stays_as_it_was(ask):
     line = "Déploiement avec ArgoCD et Docker"
     ask({line: "Déploiement"}, "fr", True)
     assert line in [block.text for block in write().blocks]
+
+
+LINE = "Déploiement avec ArgoCD et Docker"
+FULL = "Deployed with ArgoCD and Docker"
+
+
+@pytest.fixture
+def translate(ask, monkeypatch):
+    """The first text of the line, the second one, and the translation that changes nothing."""
+
+    def use(first, second="", literal="", refused=()):
+        ask(ENGLISH | {LINE: first}, "en", False)
+        before = gemini.ask
+
+        def answer(prompt, kind, model=None):
+            if kind is cv_writer.Rewritten:
+                last = "Translate each line" in prompt
+                items = json.loads(prompt.split("LINES:\n" if last else "REFUSED:\n")[1])
+                ids = [i["id"] for i in items if LINE in (i.get("text") or i["original"])]
+                text = literal if last else second
+                return cv_writer.Rewritten(lines=[WrittenLine(id=n, text=text) for n in ids])
+            if kind is Verdicts:
+                items = json.loads(prompt.split("SENTENCES:\n")[1])
+                parts = {i["number"]: i["sentence"] in refused for i in items}
+                return Verdicts(
+                    verdicts=[
+                        Verdict(number=n, unproven_parts=["Docker"] if no else [])
+                        for n, no in parts.items()
+                    ]
+                )
+            return before(prompt, kind, model)
+
+        monkeypatch.setattr(gemini, "ask", answer)
+        return next(block for block in write().blocks if block.source.endswith(LINE))
+
+    return use
+
+
+def test_a_short_translation_is_written_again(translate):
+    block = translate("Deployed with ArgoCD", second=FULL)
+    assert (block.text, block.refused) == (FULL, "")
+
+
+def test_the_last_request_only_translates(translate):
+    block = translate("Deployed with ArgoCD", second="Deployed", literal=FULL)
+    assert (block.text, block.refused) == (FULL, "")
+
+
+def test_a_full_line_that_gemini_refuses_has_a_warning(translate):
+    block = translate(FULL, second="Deployed", literal=FULL, refused=[FULL])
+    assert block.text == FULL
+    assert "Compare it with your own line" in block.refused
+
+
+def test_an_invention_is_never_used_to_make_a_line_longer(translate):
+    invented = f"{FULL} for 40 clients"
+    block = translate("Deployed with ArgoCD", second=invented, literal=invented)
+    assert block.text == "Deployed with ArgoCD"
+    assert "It lost Docker" in block.refused
