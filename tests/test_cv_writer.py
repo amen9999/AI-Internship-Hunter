@@ -289,3 +289,119 @@ def test_a_line_that_lost_its_details_stays_as_it_was(ask):
     line = "Déploiement avec ArgoCD et Docker"
     ask({line: "Déploiement"}, "fr", True)
     assert line in [block.text for block in write().blocks]
+
+
+LINE = "Déploiement avec ArgoCD et Docker"
+FULL = "Deployed with ArgoCD and Docker"
+
+
+@pytest.fixture
+def translate(ask, monkeypatch):
+    """The first text of the line, the second one, and the translation that changes nothing."""
+
+    def use(first, second="", literal="", refused=(), line=LINE, limit=False):
+        ask(ENGLISH | {line: first}, "en", False)
+        before = gemini.ask
+
+        def answer(prompt, kind, model=None):
+            if kind is cv_writer.Rewritten:
+                last = "Translate each line" in prompt
+                if limit == "all" or (last and limit):
+                    raise HunterError("429")
+                items = json.loads(prompt.split("LINES:\n" if last else "REFUSED:\n")[1])
+                ids = [i["id"] for i in items if line in (i.get("text") or i["original"])]
+                text = literal if last else second
+                return cv_writer.Rewritten(lines=[WrittenLine(id=n, text=text) for n in ids])
+            if kind is Verdicts:
+                items = json.loads(prompt.split("SENTENCES:\n")[1])
+                parts = {i["number"]: i["sentence"] in refused for i in items}
+                return Verdicts(
+                    verdicts=[
+                        Verdict(number=n, unproven_parts=["Docker"] if no else [])
+                        for n, no in parts.items()
+                    ]
+                )
+            return before(prompt, kind, model)
+
+        monkeypatch.setattr(gemini, "ask", answer)
+        return next(block for block in write().blocks if line in block.source)
+
+    return use
+
+
+def test_a_short_translation_is_written_again(translate):
+    block = translate("Deployed with ArgoCD", second=FULL)
+    assert (block.text, block.refused) == (FULL, "")
+
+
+def test_the_last_request_only_translates(translate):
+    block = translate("Deployed with ArgoCD", second="Deployed", literal=FULL)
+    assert (block.text, block.refused) == (FULL, "")
+
+
+def test_a_full_line_that_gemini_refuses_has_a_warning(translate):
+    block = translate(FULL, second="Deployed", literal=FULL, refused=[FULL])
+    assert block.text == FULL
+    assert "Compare it with your own line" in block.refused
+
+
+def test_an_invention_is_never_used_to_make_a_line_longer(translate):
+    invented = f"{FULL} for 40 clients"
+    block = translate("Deployed with ArgoCD", second=invented, literal=invented)
+    assert block.text == "Deployed with ArgoCD"
+    assert "It lost Docker" in block.refused
+
+
+def test_gemini_only_reads_about_hidden_words_when_there_are_some(ask):
+    sent = ask(ENGLISH, "en", False)
+    write()
+    assert sent and not any("[HIDDEN" in prompt for prompt in sent)
+
+
+def test_a_refused_title_gets_the_last_translation(translate):
+    line = "Stagiaire web, Example"
+    block = translate("Lead web engineer", literal="Web intern, Example", line=line)
+    assert (block.text, block.refused) == ("Web intern, Example", "")
+
+
+def test_a_title_that_looks_translated_gets_the_last_translation(translate):
+    block = translate("Conteneurs", literal="Containers", line="Conteneurs")
+    assert "Containers" in (block.label, block.text)
+
+
+def test_a_title_that_stays_in_french_has_a_warning(translate, monkeypatch):
+    line = "Plateforme sécurisée"
+    for name in ("CV", "REAL"):
+        lines = [line if old == "Plateforme GitOps" else old for old in globals()[name]]
+        monkeypatch.setitem(globals(), name, lines)
+    block = translate(line, literal=line, line=line)
+    assert (block.text, block.refused) == (line, "It may not be translated.")
+
+
+@pytest.mark.parametrize("label", ["Conteneurs", "OS & Outils", "Réseaux", "Bases de données"])
+def test_a_french_label_has_a_warning(translate, monkeypatch, label):
+    for name in ("CV", "REAL"):
+        lines = [old.replace("Langages :", f"{label} :") for old in globals()[name]]
+        monkeypatch.setitem(globals(), name, lines)
+    block = translate(label, literal=label, line=label)
+    assert block.refused == "It may not be translated."
+
+
+@pytest.mark.parametrize("label", ["IaC & Config", "Cloud", "CI/CD", "Monitoring", "Suite web"])
+def test_a_label_of_both_languages_costs_no_request(ask, monkeypatch, label):
+    for name in ("CV", "REAL"):
+        lines = [old.replace("Langages :", f"{label} :") for old in globals()[name]]
+        monkeypatch.setitem(globals(), name, lines)
+    proven = ENGLISH | {"Mise en place de tests avec Python": "Set up tests with Python"}
+    sent = ask(proven, "en", False)
+    write()
+    assert not any("Translate each line" in prompt for prompt in sent)
+
+
+def test_the_limit_of_gemini_does_not_lose_the_cv(translate):
+    block = translate("Conteneurs", line="Conteneurs", limit=True)
+    assert block.refused == "It may not be translated."
+    block = translate("Deployed with ArgoCD", second="Deployed", limit=True)
+    assert (block.text, bool(block.refused)) == ("Deployed with ArgoCD", True)
+    block = translate("Deployed with ArgoCD", limit="all")
+    assert (block.text, bool(block.refused)) == ("Deployed with ArgoCD", True)

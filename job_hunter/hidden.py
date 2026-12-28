@@ -10,6 +10,15 @@ from job_hunter.text import fold
 
 MARK = "[HIDDEN]"
 NUMBERED = re.compile(r"\[HIDDEN (\d+)\]")
+RULE = """
+- "[HIDDEN 1]" stands for a word that the candidate hides, such as a company or a school. Copy it
+  with its brackets and number, at the place of the word.
+""".lstrip()
+
+
+def with_rule(prompt: str, data: str) -> str:
+    """Without any mark in the data, Gemini could copy the one of the rule."""
+    return (prompt if NUMBERED.search(data) else prompt.replace(RULE, "")) + data
 
 
 class HiddenWords:
@@ -64,8 +73,9 @@ def number_words(original: list[str], anonymized: str) -> tuple[str, HiddenWords
     return "\n".join(result), HiddenWords(words)
 
 
-def lost_words(text: str, proof: str) -> list[str]:
-    """The numbered words of the proof that a new line forgot, or invented."""
-    return sorted(
-        {m[0] for m in NUMBERED.finditer(text)} ^ {m[0] for m in NUMBERED.finditer(proof)}
-    )
+def wrong_marks(text: str, proof: str) -> str:
+    """The reason to refuse a line that forgot a mark, or invented one."""
+    found, expected = ({mark[0] for mark in NUMBERED.finditer(t)} for t in (text, proof))
+    if found - expected:
+        return f"Remove {', '.join(sorted(found - expected))}: the original doesn't have it."
+    return f"It must keep {', '.join(sorted(expected - found))}." if expected - found else ""
