@@ -299,13 +299,15 @@ FULL = "Deployed with ArgoCD and Docker"
 def translate(ask, monkeypatch):
     """The first text of the line, the second one, and the translation that changes nothing."""
 
-    def use(first, second="", literal="", refused=(), line=LINE):
+    def use(first, second="", literal="", refused=(), line=LINE, limit=False):
         ask(ENGLISH | {line: first}, "en", False)
         before = gemini.ask
 
         def answer(prompt, kind, model=None):
             if kind is cv_writer.Rewritten:
                 last = "Translate each line" in prompt
+                if limit == "all" or (last and limit):
+                    raise HunterError("429")
                 items = json.loads(prompt.split("LINES:\n" if last else "REFUSED:\n")[1])
                 ids = [i["id"] for i in items if line in (i.get("text") or i["original"])]
                 text = literal if last else second
@@ -374,3 +376,32 @@ def test_a_title_that_stays_in_french_has_a_warning(translate, monkeypatch):
         monkeypatch.setitem(globals(), name, lines)
     block = translate(line, literal=line, line=line)
     assert (block.text, block.refused) == (line, "It may not be translated.")
+
+
+@pytest.mark.parametrize("label", ["Conteneurs", "OS & Outils", "Réseaux", "Bases de données"])
+def test_a_french_label_has_a_warning(translate, monkeypatch, label):
+    for name in ("CV", "REAL"):
+        lines = [old.replace("Langages :", f"{label} :") for old in globals()[name]]
+        monkeypatch.setitem(globals(), name, lines)
+    block = translate(label, literal=label, line=label)
+    assert block.refused == "It may not be translated."
+
+
+@pytest.mark.parametrize("label", ["IaC & Config", "Cloud", "CI/CD", "Monitoring", "Suite web"])
+def test_a_label_of_both_languages_costs_no_request(ask, monkeypatch, label):
+    for name in ("CV", "REAL"):
+        lines = [old.replace("Langages :", f"{label} :") for old in globals()[name]]
+        monkeypatch.setitem(globals(), name, lines)
+    proven = ENGLISH | {"Mise en place de tests avec Python": "Set up tests with Python"}
+    sent = ask(proven, "en", False)
+    write()
+    assert not any("Translate each line" in prompt for prompt in sent)
+
+
+def test_the_limit_of_gemini_does_not_lose_the_cv(translate):
+    block = translate("Conteneurs", line="Conteneurs", limit=True)
+    assert block.refused == "It may not be translated."
+    block = translate("Deployed with ArgoCD", second="Deployed", limit=True)
+    assert (block.text, bool(block.refused)) == ("Deployed with ArgoCD", True)
+    block = translate("Deployed with ArgoCD", limit="all")
+    assert (block.text, bool(block.refused)) == ("Deployed with ArgoCD", True)

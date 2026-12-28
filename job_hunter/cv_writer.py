@@ -17,10 +17,11 @@ from job_hunter import gemini
 from job_hunter.config import letter_model
 from job_hunter.dates import DATES_AT_END, split_dates, translate_dates
 from job_hunter.details import lost_details, what_is_lost
+from job_hunter.errors import HunterError
 from job_hunter.extra_facts import ExtraFacts, split
 from job_hunter.facts import HIDDEN, Fact
-from job_hunter.hidden import NUMBERED, with_rule, wrong_marks
 from job_hunter.hidden import RULE as HIDDEN_RULE
+from job_hunter.hidden import with_rule, wrong_marks
 from job_hunter.letter import (
     MAX_OFFER,
     check,
@@ -147,8 +148,14 @@ class _Line(BaseModel):
     context: str = ""
 
 
-# An accent, or "d'" and "l'"
-FRENCH = re.compile(r"[àâçéèêëîïôùûœ]|\b[dl]['’]", re.I)
+# Words of a CV that show that a short line is French, without accents: "Conteneurs", "OS & Outils"
+FRENCH = re.compile(
+    r"\b(?:[dl]['’]\w+|outils?|langages?|langues?|bases?\s+de|donnees|systemes?|reseaux?|logiciels?"
+    r"|bibliotheques?|methodes?|gestion|developpement|deploiement|conteneurs?|serveurs?|nuage"
+    r"|projets?|formations?|stages?|stagiaire|ingenieur|licence|diplome|maitrise|competences"
+    r"|plateformes?|sites?\s+web|jeux?|tests?\s+et|suivi|sauvegardes?|entreprise"
+    r"|(?!suite|website|unique|technique|elite)\w+(?:isation|iques|ique|eurs|eur|ees|ite|ites|aux|euse|euses))\b"
+)
 
 RULES = (
     """
@@ -455,17 +462,12 @@ class _Writer:
                 }
                 for number, reason in refused.items()
             ]
-            rewritten = gemini.ask(
-                with_rule(
-                    RETRY_PROMPT.format(language=self.language),
-                    json.dumps(again, ensure_ascii=False),
-                ),
-                Rewritten,
-                letter_model(),
-            )
-            new = {line.id: line.text.strip() for line in rewritten.lines}
-            new = {number: new.get(number, "") for number in refused}
-            refused = self._refused(new, facts)
+            try:
+                new = self._write_again(again)
+                refused = self._refused(new, facts)
+            except HunterError:
+                new = dict.fromkeys(refused, "")
+                refused = self._refused(new, facts)
             # Only the style of these lines was wrong, so the first text is better than nothing
             true = {n for n in refused if n not in not_proven}
             texts |= {n: text for n, text in new.items() if n not in true}
@@ -510,8 +512,12 @@ class _Writer:
                 best[number] = texts[number]
             texts |= best
             return
-        weak += [n for n in best if n not in weak and self._unchanged(n, best[n])]
-        literal = self._translate(weak) if weak else {}
+        weak += [n for n in best if n not in weak and self._stayed_french(n, best[n])]
+        try:
+            literal = self._translate(weak) if weak else {}
+        except HunterError:
+            # Such as the daily limit of Gemini: the CV is ready, with a warning on these lines
+            literal = {}
         # The rules must accept it, and then a second opinion decides if the user gets a warning
         literal = {
             number: text
@@ -521,7 +527,11 @@ class _Writer:
             and not problem(text, facts[number].proof(), self._kind(number) != "point")
             and not wrong_marks(text, facts[number].text)
         }
-        unsure = second_check(literal, facts)
+        new = {n: text for n, text in literal.items() if text != self.lines[n].text}
+        try:
+            unsure = second_check(new, facts)
+        except HunterError:
+            unsure = dict.fromkeys(new, "Gemini couldn't check this line.")
         for number in weak:
             text = literal.get(number)
             if text and not self._lost(number, text):
@@ -531,20 +541,24 @@ class _Writer:
             elif number in best:
                 self.doubts[number] = self._lost(number, best[number])
         for number, text in best.items():
-            if self.language == "en" and self._unchanged(number, text) and FRENCH.search(text):
+            if self._stayed_french(number, text):
                 self.doubts[number] = "It may not be translated."
         texts |= best
         for number in best:
             refused.pop(number, None)
 
-    def _unchanged(self, number: int, text: str) -> bool:
-        """A line like "Conteneurs" has no common word that shows its language.
+    def _stayed_french(self, number: int, text: str) -> bool:
+        """A line like "Conteneurs" has no common word that shows its language."""
+        same = text == self.lines[number].text
+        return same and self.language == "en" and bool(FRENCH.search(fold(text)))
 
-        So the same text as before can be a missing translation, unless the offer uses its words.
-        """
-        offer = set(re.findall(r"\w+", fold(f"{self.offer.title} {self.offer.description}")))
-        words = set(re.findall(r"[^\W\d_]{3,}", fold(NUMBERED.sub("", text))))
-        return text == self.lines[number].text and not words <= offer
+    def _write_again(self, items: list[dict]) -> dict[int, str]:
+        prompt = RETRY_PROMPT.format(language=self.language)
+        answer = gemini.ask(
+            with_rule(prompt, json.dumps(items, ensure_ascii=False)), Rewritten, letter_model()
+        )
+        texts = {line.id: line.text.strip() for line in answer.lines}
+        return {item["id"]: texts.get(item["id"], "") for item in items}
 
     def _translate(self, numbers: list[int]) -> dict[int, str]:
         items = [
