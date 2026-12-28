@@ -9,6 +9,8 @@ from job_hunter.errors import HunterError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CV_FOLDER = PROJECT_ROOT / "cv"
+# Other files about the user, such as the PDF of a LinkedIn profile
+DOCUMENTS_FOLDER = CV_FOLDER / "documents"
 DATA_FOLDER = PROJECT_ROOT / "data"
 
 OUTLINE_FILE = DATA_FOLDER / "cv_outline.json"
@@ -17,6 +19,7 @@ DRAFTS_FOLDER = PROJECT_ROOT / "generated"
 ANONYMIZED_CV_FILE = DATA_FOLDER / "anonymized_cv.txt"
 PROFILE_FILE = DATA_FOLDER / "candidate_profile.json"
 DATABASE_FILE = DATA_FOLDER / "offers.db"
+DESIGN_FILE = DATA_FOLDER / "design.json"
 SEARCH_FILE = DATA_FOLDER / "search.json"
 EXTRA_FACTS_FILE = DATA_FOLDER / "extra_facts.json"
 # Where the daily search stopped

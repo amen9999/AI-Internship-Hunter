@@ -15,6 +15,7 @@ from job_hunter.cv_writer import (
     write_cv,
 )
 from job_hunter.dates import translate_dates
+from job_hunter.design import Design
 from job_hunter.errors import HunterError
 from job_hunter.extra_facts import ExtraFacts
 from job_hunter.letter import Verdict, Verdicts
@@ -259,3 +260,32 @@ def test_the_native_language_stays_in_a_translated_cv(ask):
 
 def test_two_nouns_are_a_matter_of_style_too():
     assert NOUN_FIRST.match("Creation and management of Helm charts")
+
+
+@pytest.mark.parametrize("style", ["simple", "modern", "classic"])
+def test_every_design_shows_european_letters(ask, tmp_path, style):
+    ask(ENGLISH, "en", False, "Cloud student")
+    cv, name = write(), "Zoé Żółć Ștefan Αθήνα Київ"
+    look = Design(style=style, color="green")
+    (tmp_path / "cv.pdf").write_bytes(to_pdf(cv, name, [], look))
+    pages = PdfReader(tmp_path / "cv.pdf").pages
+    text = pages[0].extract_text()
+    assert name in text and "EXPERIENCE" in text and "Containers: Docker" in text
+    assert len(pages) == 1
+    assert to_word(cv, name, [], look)
+
+
+def test_a_new_line_keeps_the_hidden_word(ask):
+    titles = {"Stagiaire web, [HIDDEN 1]": "Web intern"}
+    sent = ask(ENGLISH | titles, "en", False)
+    lines = [line.replace("web, Example", "web, [HIDDEN 1]") for line in CV]
+    cv = write_cv(outline(), REAL, lines, ExtraFacts(), OFFER, SKILLS, SKILLS)
+    assert any("It must keep [HIDDEN 1]" in prompt for prompt in sent)
+    # The title of the CV is better than a title without its company
+    assert any(block.text == "Stagiaire web, Example" for block in cv.blocks)
+
+
+def test_a_line_that_lost_its_details_stays_as_it_was(ask):
+    line = "Déploiement avec ArgoCD et Docker"
+    ask({line: "Déploiement"}, "fr", True)
+    assert line in [block.text for block in write().blocks]

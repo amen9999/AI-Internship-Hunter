@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, ValidationError
 
-from job_hunter import config
+from job_hunter import config, extra_facts
 from job_hunter.cv_reader import find_cv, read_cv
 from job_hunter.errors import HunterError
 from job_hunter.filtering import fits
@@ -44,6 +44,8 @@ def hidden_words() -> str:
 
 def save_hidden_words(text: str) -> None:
     _save(config.HIDDEN_WORDS_FILE, text)
+    # The pages must be read again with the new words
+    extra_facts.save(extra_facts.load().model_copy(update={"checked": None}))
 
 
 def anonymize_cv(text: str) -> AnonymizedCV:

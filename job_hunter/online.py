@@ -1,4 +1,8 @@
-"""Reads what the user already published: the GitHub projects and the portfolio in the CV links."""
+"""Reads what the user already wrote elsewhere.
+
+These are the GitHub and GitLab projects and the websites in the CV links, and the files that the
+user adds, such as the PDF of a LinkedIn profile. LinkedIn itself refuses programs.
+"""
 
 import re
 from pathlib import Path
@@ -9,14 +13,17 @@ from docx import Document
 from pydantic import BaseModel
 from pypdf import PdfReader
 
+from job_hunter.cv_reader import read_cv
 from job_hunter.errors import HunterError
 from job_hunter.page import HEADERS, open_page
 from job_hunter.privacy import EMAIL, LINK
 
 MAX_REPOSITORIES = 12
 MAX_TEXT = 9000
-MAX_PORTFOLIOS = 3
+MAX_PORTFOLIOS = 5
+MAX_DOCUMENT = 15000
 GITHUB_USER = re.compile(r"(?<![\w.-])github\.com/([a-z\d](?:[a-z\d-]{0,38}))(?![\w-])", re.I)
+GITLAB_USER = re.compile(r"(?<![\w.-])gitlab\.com/([a-z\d_][\w.-]*\w)", re.I)
 # These sites refuse programs, or are not about the user
 NOT_A_PORTFOLIO = re.compile(
     r"(?:^|\.)(?:github|gitlab|linkedin|twitter|x|facebook|instagram|google|shields|youtube"
@@ -71,9 +78,19 @@ def read_sources(text: str) -> list[Source]:
                 addresses.append(f"https://{site}")
         own = [r for r in own if r["name"].lower() != site]
         for repository in own[:MAX_REPOSITORIES]:
-            source = _readme(user, repository["name"])
+            name = repository["name"]
+            source = _readme(
+                f"https://raw.githubusercontent.com/{user}/{name}/HEAD/README.md",
+                name,
+                f"https://github.com/{user}/{name}",
+            )
             if source:
+                # The README of the profile
+                source.about_everything = name.lower() == user.lower()
                 sources.append(source)
+    gitlab = GITLAB_USER.search(text)
+    if gitlab:
+        sources += _gitlab_projects(gitlab[1])
     pages = []
     by_site: dict[str | None, str] = {}
     for address in addresses:
@@ -102,33 +119,64 @@ def _websites(text: str) -> list[str]:
     return found
 
 
-def _json(url: str):
+def _gitlab_projects(user: str) -> list[Source]:
+    site = "https://gitlab.com/api/v4"
+    found = _json(f"{site}/users?username={user}", "GitLab")
+    if not found:
+        return []
+    projects = _json(
+        f"{site}/users/{found[0]['id']}/projects?per_page=100&order_by=last_activity_at", "GitLab"
+    )
+    own = [p for p in projects if not p.get("forked_from_project") and not p.get("archived")]
+    sources = []
+    for project in own[:MAX_REPOSITORIES]:
+        url = f"https://gitlab.com/{project['path_with_namespace']}"
+        readme = f"{url}/-/raw/{project.get('default_branch') or 'main'}/README.md"
+        source = _readme(readme, project["path"], url, "GitLab")
+        if source:
+            source.about_everything = project["path"].lower() == user.lower()
+            sources.append(source)
+    return sources
+
+
+def read_documents(folder: Path) -> list[Source]:
+    """The files that the user added. One that can't be read is left out."""
+    sources = []
+    for file in document_files(folder):
+        try:
+            text = read_cv(file)
+        except HunterError:
+            continue
+        sources.append(Source(name=file.name, text=text[:MAX_DOCUMENT], about_everything=True))
+    return sources
+
+
+def document_files(folder: Path) -> list[Path]:
+    if not folder.is_dir():
+        return []
+    return sorted(file for file in folder.iterdir() if file.suffix.lower() in (".pdf", ".docx"))
+
+
+def _json(url: str, site: str = "GitHub"):
     try:
         response = requests.get(url, headers=HEADERS, timeout=15)
         response.raise_for_status()
         return response.json()
     except (requests.RequestException, ValueError) as error:
-        raise HunterError("GitHub didn't answer. Try again later.") from error
+        raise HunterError(f"{site} didn't answer. Try again later.") from error
 
 
-def _readme(user: str, repository: str) -> Source | None:
-    url = f"https://raw.githubusercontent.com/{user}/{repository}/HEAD/README.md"
+def _readme(file: str, name: str, url: str, site: str = "GitHub") -> Source | None:
     try:
-        response = requests.get(url, headers=HEADERS, timeout=15)
+        response = requests.get(file, headers=HEADERS, timeout=15)
     except requests.RequestException as error:
-        raise HunterError("GitHub didn't answer. Try again later.") from error
+        raise HunterError(f"{site} didn't answer. Try again later.") from error
     if response.status_code != 200:
         return None
     title, text = clean_readme(response.content.decode("utf-8", "replace"))
     if not text:
         return None
-    return Source(
-        name=repository,
-        url=f"https://github.com/{user}/{repository}",
-        title=title,
-        text=text[:MAX_TEXT],
-        about_everything=repository.lower() == user.lower(),
-    )
+    return Source(name=name, url=url, title=title, text=text[:MAX_TEXT])
 
 
 def clean_readme(text: str) -> tuple[str, str]:

@@ -24,12 +24,14 @@ WANTED = SearchSettings(kind="internship", roles=["Cloud Engineer"], countries=[
 def project(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "load_settings", lambda: None)
     monkeypatch.setattr(config, "CV_FOLDER", tmp_path / "cv")
+    monkeypatch.setattr(config, "DOCUMENTS_FOLDER", tmp_path / "cv" / "documents")
     for name in (
         "ANONYMIZED_CV_FILE",
         "PROFILE_FILE",
         "DATABASE_FILE",
         "OUTLINE_FILE",
         "SEARCH_FILE",
+        "DESIGN_FILE",
         "HIDDEN_WORDS_FILE",
         "EXTRA_FACTS_FILE",
         "AUTOPILOT_FILE",

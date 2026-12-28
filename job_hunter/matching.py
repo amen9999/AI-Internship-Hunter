@@ -35,6 +35,8 @@ SAME_SKILL = [
     {"argocd", "argo cd"},
     {"power bi", "powerbi"},
     {"github actions", "github action"},
+    {"microsoft project", "ms project"},
+    {"fmea", "amdec"},
 ]
 MAX_DESCRIPTION = 6000
 

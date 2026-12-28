@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, ValidationError
 
-from job_hunter import config, extra_facts, settings
+from job_hunter import config, design, extra_facts, settings
 from job_hunter import goal as goal_writer
 from job_hunter.ats import Check, Word, important_words, reading_checks
 from job_hunter.cv_design import letter_to_pdf, letter_to_word, to_pdf, to_word
@@ -21,10 +21,11 @@ from job_hunter.cv_writer import WrittenCV, write_cv
 from job_hunter.errors import HunterError
 from job_hunter.extra_facts import MY_SEARCH
 from job_hunter.fact_finder import FINDER_VERSION, Entry, find_facts
-from job_hunter.facts import choose_facts, find_availability
-from job_hunter.letter import Letter, other_language, write_letter
+from job_hunter.facts import HIDDEN, choose_facts, find_availability
+from job_hunter.hidden import HiddenWords, number_words
+from job_hunter.letter import Letter, other_language, with_articles, write_letter
 from job_hunter.matching import matched_skills
-from job_hunter.online import Source, links_of, read_sources
+from job_hunter.online import Source, links_of, read_documents, read_sources
 from job_hunter.outline import Outline, join_lines, read_outline
 from job_hunter.pipeline import anonymize_cv, cv_id, saved_profile
 from job_hunter.privacy import EMAIL, LINK, find_phone_numbers
@@ -93,6 +94,7 @@ def save_cv(saved: SavedOffer, draft: CvDraft) -> None:
 
 def draft_cv(saved: SavedOffer, language: str | None = None) -> CvDraft:
     original, anonymized = _read_original()
+    numbered, hidden = number_words(original, anonymized)
     profile = _profile()
     known = [skill.name for skill in profile.technical_skills]
     asked = saved.assessment.asked_skills if saved.assessment else []
@@ -101,13 +103,16 @@ def draft_cv(saved: SavedOffer, language: str | None = None) -> CvDraft:
     cv = write_cv(
         outline,
         original,
-        anonymized.split("\n"),
-        _anonymized_facts(),
+        numbered.split("\n"),
+        _anonymized_facts(hidden),
         saved.offer,
         skills,
         known,
         language,
     )
+    for block in cv.blocks:
+        block.text, block.label = hidden.show(block.text), hidden.show(block.label)
+        block.refused = hidden.show(block.refused)
     draft = CvDraft(cv_id=cv_id(anonymized), cv=cv)
     save_cv(saved, draft)
     return draft
@@ -119,23 +124,25 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
     if saved.checked == today and not force:
         return False
     original, anonymized = _read_original()
+    numbered, words = number_words(original, anonymized)
     links = links_of(find_cv(config.CV_FOLDER))
     sources = read_sources("\n".join([*original, *links, saved.note]))
-    websites = [s for s in sources if s.about_everything and s.name.count(".")]
+    sources += read_documents(config.DOCUMENTS_FOLDER)
+    websites = [s for s in sources if s.about_everything and s.url and s.name.count(".")]
     if saved.note:
         sources.insert(0, Source(name=extra_facts.YOU, text=saved.note))
     hidden = [
         source.model_copy(
             update={
-                "title": anonymize_cv(source.title).text if source.title else "",
-                "text": anonymize_cv(source.text).text,
+                "title": _hide(source.title, words),
+                "text": _hide(source.text, words),
             }
         )
         for source in sources
     ]
     about = [source.text for source in hidden if source.about_everything]
     goals = goal_writer.goals(settings.load(), "\n".join([anonymized, saved.note, *about]))
-    entries = _entries(anonymized)
+    entries = _entries(anonymized, numbered)
     everything = (
         f"{FINDER_VERSION}{anonymized}{bool(goals)}{[source.model_dump() for source in hidden]}"
     )
@@ -143,7 +150,10 @@ def update_facts(force: bool = False, today: date | None = None) -> bool:
     if read_id == saved.read_id and not force:
         extra_facts.save(saved.model_copy(update={"checked": today}))
         return False
-    found = find_facts(entries, hidden, anonymized)
+    found = find_facts(entries, hidden, numbered)
+    for fact in found:
+        fact.text, fact.found = words.show(fact.text), words.show(fact.found)
+        fact.quote, fact.entry = words.show(fact.quote), words.show(fact.entry)
     if goals:
         goal = goals["en" if other_language(anonymized, "fr") else "fr"]
         found = [fact for fact in found if fact.kind != "goal"]
@@ -175,8 +185,12 @@ def _with_new_goal(saved: extra_facts.SavedFacts) -> extra_facts.SavedFacts:
     return saved
 
 
-def _entries(anonymized: str) -> list[Entry]:
-    lines = anonymized.split("\n")
+def _hide(text: str, words: HiddenWords) -> str:
+    return anonymize_cv(words.hide(text)).text if text else ""
+
+
+def _entries(anonymized: str, numbered: str) -> list[Entry]:
+    lines = numbered.split("\n")
     return [
         Entry(
             kind=section.kind,
@@ -189,22 +203,21 @@ def _entries(anonymized: str) -> list[Entry]:
     ]
 
 
-def _anonymized_facts() -> extra_facts.ExtraFacts:
+def _anonymized_facts(words: HiddenWords) -> extra_facts.ExtraFacts:
     """The links stay on this computer. The rest is sent, so the personal details are hidden."""
     facts = extra_facts.used()
-
-    def clean(text: str) -> str:
-        return anonymize_cv(text).text if text else ""
 
     goal = next((fact for fact in extra_facts.load().facts if _is_from_search(fact)), None)
     goals = goal_writer.goals(settings.load(), goal.text) if goal and goal.used else {}
     return facts.model_copy(
         update={
             "goals": goals,
-            "goal": clean(facts.goal),
-            "languages": clean(facts.languages),
-            "certificates": clean(facts.certificates),
-            "entries": {title: clean(text) for title, text in facts.entries.items()},
+            "goal": _hide(facts.goal, words),
+            "languages": _hide(facts.languages, words),
+            "certificates": _hide(facts.certificates, words),
+            "entries": {
+                _hide(title, words): _hide(text, words) for title, text in facts.entries.items()
+            },
         }
     )
 
@@ -217,9 +230,10 @@ def cv_files(cv: WrittenCV) -> dict[str, bytes]:
     """The PDF and the Word file. A PDF that can't show a character is left out."""
     name = config.required_setting("CANDIDATE_NAME")
     contact = _contact_with_links()
-    files = {"docx": to_word(cv, name, contact)}
+    look = design.load()
+    files = {"docx": to_word(cv, name, contact, look)}
     try:
-        files["pdf"] = to_pdf(cv, name, contact)
+        files["pdf"] = to_pdf(cv, name, contact, look)
     except HunterError:
         pass
     return files
@@ -272,15 +286,16 @@ def saved_draft(saved: SavedOffer) -> Draft | None:
 
 def draft_letter(saved: SavedOffer, cv: WrittenCV | None = None) -> Draft:
     """With the new CV, the letter has its language and the same titles."""
-    _, anonymized = _read_original()
+    original, anonymized = _read_original()
+    numbered, hidden = number_words(original, anonymized)
     skills = _shared_skills(saved)
     outline = _outline(anonymized)
-    extra = _anonymized_facts()
+    extra = _anonymized_facts(hidden)
     more = {title: extra_facts.split(text) for title, text in extra.entries.items()}
-    facts = choose_facts(outline, anonymized, skills, more)
+    facts = choose_facts(outline, numbered, skills, more)
     if not facts:
         raise HunterError("No job or project was found in your CV.")
-    availability = find_availability(outline, anonymized, extra_facts.split(extra.goal))
+    availability = find_availability(outline, numbered, extra_facts.split(extra.goal))
     if cv:
         names = {
             title_key(f"{block.source} {block.old_dates}"): f"{block.text} {block.dates}".strip()
@@ -289,9 +304,14 @@ def draft_letter(saved: SavedOffer, cv: WrittenCV | None = None) -> Draft:
         }
         for fact in facts:
             # The studies have no context: their text is a title too
-            fact.name = names.get(title_key(fact.context or fact.text), "")
+            name = names.get(title_key(hidden.show(fact.context or fact.text)), "")
+            name = _hide(name, hidden)
+            fact.name = "" if HIDDEN.search(name) else name
     language = cv.language if cv else None
     letter = write_letter(facts, saved.offer, skills, availability, language, extra.goals)
+    letter.text = with_articles(hidden.show(letter.text))
+    for sentence in [*letter.sentences, *letter.left_out]:
+        sentence.text, sentence.proof = hidden.show(sentence.text), hidden.show(sentence.proof)
     draft = Draft(cv_id=cv_id(anonymized), letter=letter, text=letter.text)
     save_draft(saved, draft)
     return draft
@@ -328,7 +348,7 @@ def usual_answers() -> list[tuple[str, str]]:
 def letter_files(text: str, job_title: str, today: date | None = None) -> dict[str, bytes]:
     """The PDF and the Word file. A PDF that can't show a character is left out."""
     name, contact = config.required_setting("CANDIDATE_NAME"), _contact_with_links()
-    content = (text, job_title, name, contact, today or date.today())
+    content = (text, job_title, name, contact, today or date.today(), design.load())
     files = {"docx": letter_to_word(*content)}
     try:
         files["pdf"] = letter_to_pdf(*content)

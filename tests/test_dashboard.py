@@ -1,6 +1,6 @@
 from streamlit.testing.v1 import AppTest
 
-from job_hunter import autopilot, config, extra_facts, gemini, pipeline, settings
+from job_hunter import autopilot, config, design, extra_facts, gemini, pipeline, settings
 from job_hunter.cv_writer import CvAnswer, SummarySentence
 from job_hunter.extra_facts import FoundFact, SavedFacts
 from job_hunter.settings import SearchSettings
@@ -242,3 +242,33 @@ def test_saves_the_corrections_of_the_cv(project, prompts, monkeypatch):
     assert not app.exception
     draft = next(file for file in (project / "generated").iterdir() if file.name.startswith("cv"))
     assert "and a cat" in draft.read_text("utf-8")
+
+
+def test_the_design_is_kept_for_the_next_application(project, prompts):
+    store = pipeline.open_store()
+    autopilot.run(settings.load(), store, print)
+    app = open_dashboard()
+    button(app, "Yes, apply").click().run()
+    next(box for box in app.selectbox if box.key == "design-style").select("modern").run()
+    assert not app.exception
+    assert design.load().style == "modern"
+
+
+def test_a_removed_file_takes_its_facts_with_it(project, prompts):
+    store = pipeline.open_store()
+    pipeline.update_profile(print)
+    pipeline.search(settings.load(), store, print)
+    config.DOCUMENTS_FOLDER.mkdir()
+    file = config.DOCUMENTS_FOLDER / "Profile.docx"
+    file.write_bytes((project / "cv" / "original_cv.docx").read_bytes())
+    facts = [
+        FoundFact(kind="language", text="English: B2", source="Profile.docx"),
+        FoundFact(kind="language", text="French: C1", source="zoe.example.org"),
+    ]
+    extra_facts.save(SavedFacts(facts=facts))
+    app = open_all(open_dashboard())
+    next(b for b in app.button if b.key and b.key.startswith("documents-")).click().run()
+    button(app, "Remove").click().run()
+    assert not app.exception
+    assert not file.exists()
+    assert [fact.text for fact in extra_facts.load().facts] == ["French: C1"]

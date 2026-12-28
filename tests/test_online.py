@@ -101,3 +101,17 @@ def test_finds_the_links_behind_words(tmp_path):
     file = tmp_path / "cv.docx"
     document.save(file)
     assert online.links_of(file) == ["https://github.com/zoe"]
+
+
+def test_reads_the_projects_of_gitlab(internet):
+    pages, _, _ = internet
+    site = "https://gitlab.com/api/v4/users"
+    project = {"path": "shop", "path_with_namespace": "zoe/shop", "default_branch": "trunk"}
+    pages[f"{site}?username=zoe"] = Answer([{"id": 7}])
+    pages[f"{site}/7/projects?per_page=100&order_by=last_activity_at"] = Answer(
+        [project, project | {"path": "copied", "forked_from_project": {"id": 1}}]
+    )
+    pages["https://gitlab.com/zoe/shop/-/raw/trunk/README.md"] = Answer(text=README)
+    (source,) = online.read_sources("https://gitlab.com/zoe/")
+    assert (source.name, source.url) == ("shop", "https://gitlab.com/zoe/shop")
+    assert "12 AWS resources" in source.text

@@ -18,6 +18,7 @@ from job_hunter.config import letter_model
 from job_hunter.dates import DATES_AT_END, split_dates, translate_dates
 from job_hunter.extra_facts import ExtraFacts, split
 from job_hunter.facts import HIDDEN, Fact
+from job_hunter.hidden import lost_words
 from job_hunter.letter import MAX_OFFER, check, language_rule, other_language, with_articles
 from job_hunter.matching import has_skill
 from job_hunter.offers import Offer
@@ -30,6 +31,8 @@ Language = Literal["fr", "en"]
 MAX_SUMMARY = 2
 # For one sentence of the summary
 MAX_WORDS = 45
+# A new line with less than this part of the words has lost too much
+MIN_KEPT = 0.6
 # For one job or project in the summary
 MAX_TOOLS = 3
 
@@ -141,6 +144,8 @@ RULES = """
   quality or responsibility, and never make it sound more important.
 - Keep every fact, name, technology, number and purpose ("afin de ...") of the line. Keep names
   as they are.
+- "[HIDDEN 1]" stands for a word that the candidate hides, such as a company or a school. Copy it
+  with its brackets and number, at the place of the word.
 - Use a word of the offer only when it means the same as the word of the line.
 - point: start with the action, without "I", and without a dot at the end. In English, use the
   past tense for every point, such as "Deployed" or "Set up", never "Deployment of", and
@@ -429,6 +434,12 @@ class _Writer:
             true = {n for n in refused if n not in not_proven}
             texts |= {n: text for n, text in new.items() if n not in true}
             refused = {n: reason for n, reason in refused.items() if n not in true}
+        if self.same_language:
+            for number, line in self.lines.items():
+                # After a refusal, Gemini can cut a line so much that nothing is left of it
+                short = len(texts.get(number, "").split()) < MIN_KEPT * len(line.text.split())
+                if line.kind == "point" and number not in refused and short:
+                    texts[number] = line.text
         return texts, refused
 
     def _work(self) -> str:
@@ -512,6 +523,11 @@ class _Writer:
             number: "It is a copy of lines of the CV, not a sentence."
             for number, text in texts.items()
             if number in self.summary_ids and number not in same and _is_copy(text, facts[number])
+        }
+        refused |= {
+            number: f"It must keep {', '.join(lost)}."
+            for number, text in texts.items()
+            if text and number in self.lines and (lost := lost_words(text, facts[number].text))
         }
         changed = {n: text for n, text in texts.items() if n not in same and n not in refused}
         translated = [] if self.same_language else [n for n in changed if self._kind(n) != "point"]

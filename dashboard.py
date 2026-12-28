@@ -50,7 +50,8 @@ def show_cv() -> bool:
             "Other words to hide, one per line",
             pipeline.hidden_words(),
             placeholder="My University\nMy City",
-            help="Such as your school or a company. Letters leave out the lines with them.",
+            help="Such as your school or a company. Gemini never reads them. The app puts them "
+            "back in your CV and letter on this computer.",
         )
         if st.button("Hide these words"):
             pipeline.save_hidden_words(words)
@@ -324,7 +325,7 @@ def show_application(saved: SavedOffer) -> None:
     st.write(
         "Gemini writes a CV and a cover letter for this offer, in its language. The CV gets a new "
         "headline and summary, clearer points, and the tools that your list of skills forgets. "
-        "It can only use your CV and the facts found in your pages."
+        "It can only use your CV and the facts found in your pages and files."
     )
     show_facts()
     language = st.radio(
@@ -334,7 +335,7 @@ def show_application(saved: SavedOffer) -> None:
     label = "Write both again" if cv or letter else "Write my CV and letter"
     if st.button(label, type="primary"):
         try:
-            with st.spinner("Looking for facts in your GitHub and portfolio..."):
+            with st.spinner("Looking for facts in your pages and files..."):
                 autopilot.read_pages(lambda line: line.startswith("Warning") and st.warning(line))
             with st.spinner("Gemini is writing and checking your CV..."):
                 cv = documents.draft_cv(saved, language)

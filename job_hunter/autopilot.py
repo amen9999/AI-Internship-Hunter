@@ -118,7 +118,7 @@ def prepare(store: Store, log: Log, limit: int = MAX_PREPARED) -> int:
 
 def read_pages(log: Log) -> None:
     """New facts are useful but not necessary, so a problem here never stops the rest."""
-    log("Looking for facts in your GitHub and portfolio...")
+    log("Looking for facts in your pages and files...")
     try:
         documents.update_facts()
     except HunterError as error:
