@@ -356,7 +356,12 @@ def show_facts() -> None:
     """The facts that the app found. The user only removes or corrects them."""
     saved = extra_facts.load()
     count = sum(fact.used for fact in saved.facts)
-    with st.expander(f"Facts found in your pages and files ({count} used)"):
+    with st.expander(
+        f"Facts found in your pages and files ({count} used)",
+        # It stays open when a file is chosen
+        key="facts-open",
+        on_change="rerun",
+    ):
         st.caption(
             "The app reads the links of your CV once a day, and the next CV uses the ticked lines. "
             "Untick a line to leave it out, or correct it."

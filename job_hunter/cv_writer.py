@@ -31,6 +31,8 @@ Language = Literal["fr", "en"]
 MAX_SUMMARY = 2
 # For one sentence of the summary
 MAX_WORDS = 45
+# A new line with less than this part of the words has lost too much
+MIN_KEPT = 0.6
 # For one job or project in the summary
 MAX_TOOLS = 3
 
@@ -432,6 +434,12 @@ class _Writer:
             true = {n for n in refused if n not in not_proven}
             texts |= {n: text for n, text in new.items() if n not in true}
             refused = {n: reason for n, reason in refused.items() if n not in true}
+        if self.same_language:
+            for number, line in self.lines.items():
+                # After a refusal, Gemini can cut a line so much that nothing is left of it
+                short = len(texts.get(number, "").split()) < MIN_KEPT * len(line.text.split())
+                if line.kind == "point" and number not in refused and short:
+                    texts[number] = line.text
         return texts, refused
 
     def _work(self) -> str:

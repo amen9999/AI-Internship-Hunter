@@ -283,3 +283,9 @@ def test_a_new_line_keeps_the_hidden_word(ask):
     assert any("It must keep [HIDDEN 1]" in prompt for prompt in sent)
     # The title of the CV is better than a title without its company
     assert any(block.text == "Stagiaire web, Example" for block in cv.blocks)
+
+
+def test_a_line_that_lost_its_details_stays_as_it_was(ask):
+    line = "Déploiement avec ArgoCD et Docker"
+    ask({line: "Déploiement"}, "fr", True)
+    assert line in [block.text for block in write().blocks]
