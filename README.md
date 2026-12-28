@@ -120,15 +120,8 @@ The tests use an invented CV and fake answers, so they need no key. GitHub Actio
 
 ## Limitations
 
-- Personal details are found with rules, so an unusual format can be missed. Read the anonymized text before you approve it, and hide what is left.
-- A line of your CV with a hidden word is not used in the letter, and stays as it is in the CV.
-- Tavily and DuckDuckGo find web pages, so their offers can be less complete than those of JSearch. Some sites refuse to be read by a program.
-- For the same reason, a closed offer can still be shown. The dashboard marks the offers that could not be checked.
-- The words for an internship or a level are known in the main languages of the listed countries. The languages other than English and French have been tested less.
-- The list of known skills covers IT and common tools of other fields. The others are found by Gemini only.
-- Facts are only found on GitHub, on a `github.io` site and on websites linked in your CV. LinkedIn refuses to be read by a program.
+- Personal details are found with rules, so check the anonymized text before you approve it.
+- The checks are strict but not perfect. Read each CV and letter before you send them.
+- Scores and evaluations are the opinion of an AI, and can change between runs.
+- Some sites can't be read by a program, so an offer can be incomplete or already closed.
 - The ATS check has not been compared with a real applicant tracking system.
-- The checks of the CV and the letter are strict but not perfect. Read and correct every line before you send them.
-- The new CV has one simple design, and not the one of your own CV. Columns are read one after the other when each one has a section title.
-- The PDF files only have the letters of Western European languages. The Word files have them all.
-- The scores come from an AI model and can change a little between runs. Read the offer before you apply.
