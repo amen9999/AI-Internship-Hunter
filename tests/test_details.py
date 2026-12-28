@@ -19,6 +19,17 @@ FRENCH = "Automatisation du provisionnement des ressources EC2, S3 et RDS"
             "It is much shorter",
         ),
         ("Mise en œuvre d'une plateforme GitOps", "Implemented a GitOps platform", ""),
+        ("Suivi en temps réel des erreurs", "Monitored the errors", "It lost real time"),
+        ("Gestion de plusieurs services Docker", "Managed Docker services", "It lost several"),
+        (
+            "Ajout du build, des tests et des contrôles",
+            "Added the build and the tests",
+            "It lost a part of a list",
+        ),
+        ("Mise en conformité RGPD des données", "Made the data comply with GDPR", ""),
+        ("Budget de 1,5 M€ au 2e trimestre", "Budget of €1.5M in Q2", ""),
+        ("Encadrement d'une équipe de quatre personnes", "Led a team of 4", ""),
+        ("Mise à jour du site web de l'entreprise", "Updated the company website", ""),
     ],
 )
 def test_finds_what_a_line_lost(old, new, reason):

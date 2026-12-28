@@ -299,15 +299,15 @@ FULL = "Deployed with ArgoCD and Docker"
 def translate(ask, monkeypatch):
     """The first text of the line, the second one, and the translation that changes nothing."""
 
-    def use(first, second="", literal="", refused=()):
-        ask(ENGLISH | {LINE: first}, "en", False)
+    def use(first, second="", literal="", refused=(), line=LINE):
+        ask(ENGLISH | {line: first}, "en", False)
         before = gemini.ask
 
         def answer(prompt, kind, model=None):
             if kind is cv_writer.Rewritten:
                 last = "Translate each line" in prompt
                 items = json.loads(prompt.split("LINES:\n" if last else "REFUSED:\n")[1])
-                ids = [i["id"] for i in items if LINE in (i.get("text") or i["original"])]
+                ids = [i["id"] for i in items if line in (i.get("text") or i["original"])]
                 text = literal if last else second
                 return cv_writer.Rewritten(lines=[WrittenLine(id=n, text=text) for n in ids])
             if kind is Verdicts:
@@ -322,7 +322,7 @@ def translate(ask, monkeypatch):
             return before(prompt, kind, model)
 
         monkeypatch.setattr(gemini, "ask", answer)
-        return next(block for block in write().blocks if block.source.endswith(LINE))
+        return next(block for block in write().blocks if line in block.source)
 
     return use
 
@@ -348,3 +348,15 @@ def test_an_invention_is_never_used_to_make_a_line_longer(translate):
     block = translate("Deployed with ArgoCD", second=invented, literal=invented)
     assert block.text == "Deployed with ArgoCD"
     assert "It lost Docker" in block.refused
+
+
+def test_gemini_only_reads_about_hidden_words_when_there_are_some(ask):
+    sent = ask(ENGLISH, "en", False)
+    write()
+    assert sent and not any("[HIDDEN" in prompt for prompt in sent)
+
+
+def test_a_refused_title_gets_the_last_translation(translate):
+    line = "Stagiaire web, Example"
+    block = translate("Lead web engineer", literal="Web intern, Example", line=line)
+    assert (block.text, block.refused) == ("Web intern, Example", "")
