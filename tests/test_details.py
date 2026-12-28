@@ -20,6 +20,11 @@ FRENCH = "Automatisation du provisionnement des ressources EC2, S3 et RDS"
         ),
         ("Mise en œuvre d'une plateforme GitOps", "Implemented a GitOps platform", ""),
         ("Suivi en temps réel des erreurs", "Monitored the errors", "It lost real time"),
+        (
+            "Cycle ingénieur informatique, Cloud",
+            "Engineering degree program, Cloud",
+            "It lost comp",
+        ),
         ("Gestion de plusieurs services Docker", "Managed Docker services", "It lost several"),
         (
             "Ajout du build, des tests et des contrôles",

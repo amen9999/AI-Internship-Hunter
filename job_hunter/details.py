@@ -19,6 +19,7 @@ IMPORTANT = {
     "real time": r"temps reel|real[- ]time",
     "the security": r"securi|secur",
     "the automation": r"automati|automat",
+    "computer science": r"informatique|comput|\bit\b|software|information tech",
     "daily": r"quotidien|journalier|daily|every day",
     "private": r"\bprive|\bprivat",
     "several": r"\bplusieurs|\bdivers|\bseveral|\bmultiple|\bvarious|\bmany|\bdifferent",

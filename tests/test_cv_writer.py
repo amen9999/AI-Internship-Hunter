@@ -360,3 +360,17 @@ def test_a_refused_title_gets_the_last_translation(translate):
     line = "Stagiaire web, Example"
     block = translate("Lead web engineer", literal="Web intern, Example", line=line)
     assert (block.text, block.refused) == ("Web intern, Example", "")
+
+
+def test_a_title_that_looks_translated_gets_the_last_translation(translate):
+    block = translate("Conteneurs", literal="Containers", line="Conteneurs")
+    assert "Containers" in (block.label, block.text)
+
+
+def test_a_title_that_stays_in_french_has_a_warning(translate, monkeypatch):
+    line = "Plateforme sécurisée"
+    for name in ("CV", "REAL"):
+        lines = [line if old == "Plateforme GitOps" else old for old in globals()[name]]
+        monkeypatch.setitem(globals(), name, lines)
+    block = translate(line, literal=line, line=line)
+    assert (block.text, block.refused) == (line, "It may not be translated.")

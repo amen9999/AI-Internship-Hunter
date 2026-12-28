@@ -591,7 +591,7 @@ def _is_translation(word: str, flat_proof: str) -> bool:
 
 
 def _contains(text: str, word: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text) is not None
+    return re.search(rf"(?<!\w){re.escape(word)}s?(?!\w)", text) is not None
 
 
 def _flat(text: str) -> str:
