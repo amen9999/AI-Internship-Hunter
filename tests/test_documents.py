@@ -56,7 +56,8 @@ def paragraphs(word):
 
 
 def test_the_letter_has_the_contact_details(project):
-    extra_facts.save(extra_facts.ExtraFacts(links="zoe.example.org"))
+    link = extra_facts.FoundFact(kind="link", text="zoe.example.org")
+    extra_facts.save(extra_facts.SavedFacts(facts=[link]))
     day = date(2026, 12, 1)
     files = documents.letter_files("Hello\n\nKind regards,", "DevOps Intern", day)
     assert paragraphs(files["docx"]) == [

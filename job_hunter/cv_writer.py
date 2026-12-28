@@ -18,11 +18,12 @@ from job_hunter.config import letter_model
 from job_hunter.dates import DATES_AT_END, split_dates, translate_dates
 from job_hunter.extra_facts import ExtraFacts, split
 from job_hunter.facts import HIDDEN, Fact
-from job_hunter.letter import MAX_OFFER, check, language_rule, other_language
+from job_hunter.letter import MAX_OFFER, check, language_rule, other_language, with_articles
 from job_hunter.matching import has_skill
 from job_hunter.offers import Offer
 from job_hunter.outline import Lines, Outline, Section, join_lines
-from job_hunter.technologies import TECHNOLOGIES
+from job_hunter.spoken import is_translated, translate_language
+from job_hunter.technologies import FRAMEWORKS, TECHNOLOGIES
 from job_hunter.text import fold
 
 Language = Literal["fr", "en"]
@@ -77,7 +78,9 @@ WORK_LABELS = {
 MONITORING = set("prometheus grafana loki alertmanager zabbix nagios datadog jaeger".split())
 MONITORING_LABEL = re.compile(r"monitoring|observab|supervision")
 # "Deployment of", where a CV in English says "Deployed"
-NOUN_FIRST = re.compile(r"^(?:\w+(?:ment|tion|sion)|set-?up|design) of\b", re.IGNORECASE)
+NOUN_FIRST = re.compile(
+    r"^(?:\w+(?:ment|tion|sion)|set-?up|design)(?: and \w+)? of\b", re.IGNORECASE
+)
 
 
 class Block(BaseModel):
@@ -215,8 +218,11 @@ class _Writer:
             (self._read(section) for section in outline.sections),
             key=lambda section: ORDER.index(section["kind"]),
         )
+        self.language_ids: list[int] = []
         self._add_extra_sections()
-        self.goals = [self._add("goal", line) for line in split(extra.goal)]
+        if not extra.goals:
+            for line in split(extra.goal):
+                self._add("goal", line)
         self.new_skills = self._skills_to_add(known_skills)
 
     def _add(self, kind: str, text: str, context: str = "") -> int | None:
@@ -299,6 +305,8 @@ class _Writer:
             ]
             if not entries:
                 continue
+            if name == "languages":
+                self.language_ids = [entry["id"] for entry in entries if entry["id"] is not None]
             same = (s for s in self.sections if pattern.search(fold(s["source"])))
             section = next(same, None)
             if section is None:
@@ -324,10 +332,15 @@ class _Writer:
             if (
                 wanted
                 and has_skill(skill, used)
+                and self._is_proven(skill)
                 and not has_skill(skill, "\n".join([listed, *found]))
             ):
                 found.append(skill)
         return found if listed else []
+
+    def _is_proven(self, skill: str) -> bool:
+        """The framework of an application in an extra fact is not a skill of the candidate."""
+        return fold(skill) not in FRAMEWORKS or has_skill(skill, "\n".join(self.original))
 
     def write(self, language: Language | None) -> WrittenCV:
         answer = self._ask(language)
@@ -374,10 +387,17 @@ class _Writer:
         texts[self.headline_id] = keep or answer.headline.strip().rstrip(".")
         facts.append(self._proof(about or list(self.lines)))
         self.summary_ids = []
-        for sentence in answer.summary[:MAX_SUMMARY]:
+        # The program writes the second one when it knows the goal
+        for sentence in answer.summary[: 1 if self.extra.goals else MAX_SUMMARY]:
             self.summary_ids.append(len(facts))
             texts[len(facts)] = sentence.text.strip()
             facts.append(self._proof(sentence.line_ids))
+
+        # The program knows the usual languages and levels, so nothing has to be checked
+        for number in self.language_ids:
+            text = translate_language(self.lines[number].text, self.language)
+            if is_translated(text, self.language):
+                texts[number] = facts[number].text = text
 
         not_proven = self._refused(texts, facts)
         nouns = {
@@ -443,7 +463,9 @@ class _Writer:
     def _tools(self, entry: dict) -> list[str]:
         """The tools that the lines of this entry name, those of the offer first."""
         page = f"{self.offer.title}\n{self.offer.description}"
-        names = [name for name in TECHNOLOGIES if has_skill(name, entry["all"])]
+        names = [
+            name for name in TECHNOLOGIES if has_skill(name, entry["all"]) and self._is_proven(name)
+        ]
         names.sort(key=lambda name: not has_skill(name, page))
         tools: list[str] = []
         for name in names:
@@ -500,7 +522,7 @@ class _Writer:
         if number is None:
             return source, ""
         if number not in self.refused:
-            return self.texts[number], ""
+            return with_articles(self.texts[number]), ""
         return (source if self.same_language else ""), self.refused[number]
 
     def _headline_block(self) -> list[Block]:
@@ -520,6 +542,8 @@ class _Writer:
         if (complete or not self.same_language) and (work := self._work()):
             who = bool(self.summary_ids) and self.summary_ids[0] not in self.refused
             kept.insert(int(who), work)
+            if goal := self.extra.goals.get(self.language):
+                kept.append(goal)
         kept = [text if text.endswith((".", "!", "?")) else f"{text}." for text in kept]
         text = " ".join(kept)
         if len(kept) < 2 and source and self.same_language:

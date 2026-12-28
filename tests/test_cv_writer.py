@@ -6,7 +6,14 @@ from pypdf import PdfReader
 
 from job_hunter import cv_writer, gemini
 from job_hunter.cv_design import to_pdf, to_word
-from job_hunter.cv_writer import CvAnswer, Placement, SummarySentence, WrittenLine, write_cv
+from job_hunter.cv_writer import (
+    NOUN_FIRST,
+    CvAnswer,
+    Placement,
+    SummarySentence,
+    WrittenLine,
+    write_cv,
+)
 from job_hunter.dates import translate_dates
 from job_hunter.errors import HunterError
 from job_hunter.extra_facts import ExtraFacts
@@ -226,3 +233,29 @@ def test_a_noun_is_only_a_matter_of_style(ask):
     assert any("Start with a verb" in prompt for prompt in sent)
     # The second answer was empty, so the first one stays
     assert "Implementation of tests with Python" in texts
+
+
+def test_the_program_writes_the_goal_of_the_search(ask):
+    ask({}, "fr", True, summary=["Étudiant en dernière année", "Je cherche un stage de 9 mois"])
+    extra = ExtraFacts(
+        goals={"fr": "Recherche un stage de 5 à 7 mois", "en": "Looking for"},
+        entries={"Plateforme GitOps": "Alertes pour une application Flask"},
+    )
+    blocks = write(extra).blocks
+    (summary,) = [block for block in blocks if block.kind == "summary"]
+    assert summary.text.endswith("(Docker, ArgoCD). Recherche un stage de 5 à 7 mois.")
+    assert "9 mois" not in summary.text
+    # The candidate watched this application, and didn't necessarily write it
+    assert not any("Flask" in block.text for block in blocks if block.kind == "skills")
+
+
+def test_the_native_language_stays_in_a_translated_cv(ask):
+    ask(ENGLISH, "en", False)
+    extra = ExtraFacts(languages="Arabe : langue maternelle\nFrançais : B2")
+    texts = [block.text for block in write(extra).blocks]
+    assert "Arabic: native" in texts
+    assert "French: B2" in texts
+
+
+def test_two_nouns_are_a_matter_of_style_too():
+    assert NOUN_FIRST.match("Creation and management of Helm charts")

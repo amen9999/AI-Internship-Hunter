@@ -94,3 +94,10 @@ def test_general_words_and_typing_mistakes_do_not_make_a_skill_missing():
     words = ats.important_words(offer, asked, [], "DevOps, automation and Terraform")
     assert [word.name for word in words if word.state == "missing"] == ["Kubernetes"]
     assert "DevOps principles" not in [word.name for word in words]
+
+
+def test_azure_is_not_hidden_by_azure_devops():
+    offer = Offer(title="Cloud", description="Azure, Azure DevOps, GitLab and GitLab CI")
+    asked = ["Azure", "Azure DevOps", "GitLab", "GitLab CI"]
+    words = ats.important_words(offer, asked, [], "Docker")
+    assert [word.name for word in words] == ["Azure", "Azure DevOps", "GitLab CI"]

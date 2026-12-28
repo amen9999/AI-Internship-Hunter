@@ -21,3 +21,5 @@ Pandas, NumPy, TensorFlow, PyTorch, scikit-learn, CloudWatch,
 OWASP Dependency-Check
 """
 TECHNOLOGIES = [name.strip() for name in TECHNOLOGIES.replace("\n", " ").split(",")]
+# A project that serves a Flask application doesn't prove that the candidate knows Flask
+FRAMEWORKS = set("flask,django,fastapi,spring boot,node.js,angular,react,vue.js".split(","))

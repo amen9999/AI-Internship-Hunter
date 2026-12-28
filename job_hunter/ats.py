@@ -72,7 +72,10 @@ def important_words(offer: Offer, asked: list[str], skills: list[str], cv: str) 
         word
         for word in words
         if word.state != "missing"
-        or not any(name != word.name and has_skill(word.name, name) for name in missing)
+        # but "Azure DevOps" is another product than "Azure"
+        or not any(
+            fold(name) in (f"{fold(word.name)} ci", f"{fold(word.name)} ci/cd") for name in missing
+        )
     ]
 
 

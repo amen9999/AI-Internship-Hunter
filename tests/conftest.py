@@ -5,7 +5,7 @@ import json
 import pytest
 from docx import Document
 
-from job_hunter import config, gemini, pipeline, settings, sources
+from job_hunter import config, cv_writer, gemini, letter, pipeline, settings, sources
 from job_hunter.cv_writer import CvAnswer
 from job_hunter.letter import FactSentence, LetterAnswer, Verdict, Verdicts
 from job_hunter.matching import Answer, Answers
@@ -13,6 +13,7 @@ from job_hunter.offers import Offer
 from job_hunter.outline import EntryAnswer, OutlineAnswer, SectionAnswer
 from job_hunter.page import Page
 from job_hunter.profile import CandidateProfile, Skill
+from job_hunter.review import Review
 from job_hunter.settings import SearchSettings
 
 # The search that is saved in the invented project
@@ -31,6 +32,8 @@ def project(monkeypatch, tmp_path):
         "SEARCH_FILE",
         "HIDDEN_WORDS_FILE",
         "EXTRA_FACTS_FILE",
+        "AUTOPILOT_FILE",
+        "AUTOPILOT_LOG",
     ):
         monkeypatch.setattr(config, name, tmp_path / "data" / getattr(config, name).name)
     monkeypatch.setattr(config, "DRAFTS_FOLDER", tmp_path / "generated")
@@ -89,6 +92,19 @@ def prompts(monkeypatch):
                 summary=[],
                 lines=[],
                 skill_groups=[],
+            )
+        if answer_type in (cv_writer.Rewritten, letter.Rewritten):
+            empty = "lines" if answer_type is cv_writer.Rewritten else "sentences"
+            return answer_type(**{empty: []})
+        if answer_type is Review:
+            return Review(
+                verdict="good",
+                summary="Docker fits.",
+                cv_strong=["Docker is in the CV"],
+                cv_weak=["No *results*"],
+                letter_strong=["Short"],
+                letter_weak=["No project"],
+                to_check=["The start date"],
             )
         if answer_type is Verdicts:
             numbers = [item["number"] for item in json.loads(prompt.split("SENTENCES:\n")[1])]
